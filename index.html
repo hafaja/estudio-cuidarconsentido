@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Estudio CuidarConSentido</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+  <!-- Acceso -->
+  <section id="vista-login" class="login" hidden>
+    <form id="form-login" class="tarjeta login-caja">
+      <div class="marca"><span class="logo">CS</span><div><b>Estudio</b><small>CuidarConSentido</small></div></div>
+      <label>Correo<input type="email" id="login-email" required autocomplete="username"></label>
+      <label>Contraseña<input type="password" id="login-pass" required autocomplete="current-password"></label>
+      <button class="btn primario" type="submit">Entrar</button>
+      <p class="aviso" id="login-msg"></p>
+    </form>
+  </section>
+
+  <!-- App -->
+  <div id="vista-app" hidden>
+    <header class="barra">
+      <div class="marca"><span class="logo">CS</span><div><b>Estudio</b><small id="nombre-serie">Dos abuelos, dos mundos</small></div></div>
+      <nav>
+        <button class="pestana activa" data-vista="calendario">Calendario</button>
+        <button class="pestana" data-vista="tablero">Tablero</button>
+        <button class="pestana" data-vista="ajustes">Ajustes</button>
+      </nav>
+      <button class="btn texto" id="btn-salir">Salir</button>
+    </header>
+
+    <main>
+      <!-- Calendario -->
+      <section id="panel-calendario" class="panel">
+        <div class="cabecera">
+          <div class="nav-semana">
+            <button class="btn icono" id="sem-ant" aria-label="Semana anterior">‹</button>
+            <h2 id="titulo-semana"></h2>
+            <button class="btn icono" id="sem-sig" aria-label="Semana siguiente">›</button>
+            <button class="btn texto" id="sem-hoy">Hoy</button>
+          </div>
+          <div class="acciones">
+            <button class="btn" id="btn-nuevo">+ Episodio</button>
+            <button class="btn primario" id="btn-generar">✨ Generar semana con IA</button>
+          </div>
+        </div>
+        <div id="semana" class="semana"></div>
+      </section>
+
+      <!-- Tablero por estado -->
+      <section id="panel-tablero" class="panel" hidden>
+        <div class="cabecera"><h2>Todos los episodios por estado</h2>
+          <input type="search" id="buscar" placeholder="Buscar por título o tema…">
+        </div>
+        <div id="tablero" class="tablero"></div>
+      </section>
+
+      <!-- Ajustes -->
+      <section id="panel-ajustes" class="panel" hidden>
+        <div class="rejilla-ajustes">
+          <form id="form-ajustes" class="tarjeta">
+            <h3>Publicación</h3>
+            <label>Nombre de la serie<input id="aj-serie"></label>
+            <label>Episodios por semana<input type="number" id="aj-n" min="1" max="7"></label>
+            <fieldset><legend>Días de publicación</legend><div id="aj-dias" class="dias"></div></fieldset>
+            <label>Hora<input type="time" id="aj-hora"></label>
+            <label>Idioma
+              <select id="aj-idioma">
+                <option value="es">Español</option><option value="fr">Francés</option>
+                <option value="ca">Catalán</option><option value="mix">Español + frases en kinyarwanda/francés</option>
+              </select>
+            </label>
+            <label>Tono y enfoque<textarea id="aj-tono" rows="3"></textarea></label>
+            <button class="btn primario">Guardar ajustes</button>
+          </form>
+
+          <div class="tarjeta">
+            <h3>Personajes</h3>
+            <div id="lista-personajes" class="lista"></div>
+            <button class="btn" id="btn-personaje">+ Personaje</button>
+          </div>
+
+          <div class="tarjeta">
+            <h3>Temas (ítems)</h3>
+            <p class="ayuda">La IA usa primero los temas menos usados.</p>
+            <form id="form-tema" class="fila">
+              <input id="tema-titulo" placeholder="Nuevo tema, p. ej. «El poder de dar las gracias»" required>
+              <input id="tema-cat" placeholder="Categoría" list="categorias">
+              <button class="btn">Añadir</button>
+            </form>
+            <datalist id="categorias"></datalist>
+            <div id="lista-temas" class="lista"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Editor de episodio -->
+  <dialog id="dlg-episodio" class="dialogo">
+    <form id="form-episodio" method="dialog">
+      <header class="dlg-cab">
+        <input id="ep-titulo" class="titulo-grande" placeholder="Título del episodio" required>
+        <button type="button" class="btn icono" data-cerrar aria-label="Cerrar">✕</button>
+      </header>
+      <div class="dlg-meta">
+        <label>Estado<select id="ep-estado"></select></label>
+        <label>Fecha<input type="date" id="ep-fecha"></label>
+        <label>Hora<input type="time" id="ep-hora"></label>
+        <label>Tema<select id="ep-tema"><option value="">—</option></select></label>
+      </div>
+      <div id="ep-campos" class="campos"></div>
+      <footer class="dlg-pie">
+        <button type="button" class="btn peligro" id="ep-borrar">Borrar</button>
+        <span class="espacio"></span>
+        <button type="button" class="btn" id="ep-copiar-todo">Copiar todo</button>
+        <button type="submit" class="btn primario">Guardar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Editor de personaje -->
+  <dialog id="dlg-personaje" class="dialogo pequeno">
+    <form id="form-personaje" method="dialog">
+      <header class="dlg-cab"><h3>Personaje</h3><button type="button" class="btn icono" data-cerrar>✕</button></header>
+      <label>Nombre<input id="pe-nombre" required></label>
+      <label>Origen<input id="pe-origen"></label>
+      <label>Personalidad<textarea id="pe-personalidad" rows="3"></textarea></label>
+      <label>Descripción visual (en inglés, para los prompts)<textarea id="pe-visual" rows="3"></textarea></label>
+      <label>Voz (ElevenLabs)<input id="pe-voz"></label>
+      <label class="check"><input type="checkbox" id="pe-activo" checked> Activo</label>
+      <footer class="dlg-pie">
+        <button type="button" class="btn peligro" id="pe-borrar">Borrar</button><span class="espacio"></span>
+        <button class="btn primario">Guardar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
