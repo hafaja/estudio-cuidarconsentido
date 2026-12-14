@@ -17,6 +17,7 @@
       <label>Correo<input type="email" id="login-email" required autocomplete="username"></label>
       <label>Contraseña<input type="password" id="login-pass" required autocomplete="current-password"></label>
       <button class="btn primario" type="submit">Entrar</button>
+      <button class="btn texto" type="button" id="btn-olvido">¿Has olvidado la contraseña?</button>
       <p class="aviso" id="login-msg"></p>
     </form>
   </section>
@@ -28,6 +29,7 @@
       <nav>
         <button class="pestana activa" data-vista="calendario">Calendario</button>
         <button class="pestana" data-vista="tablero">Tablero</button>
+        <button class="pestana" data-vista="banco">Banco</button>
         <button class="pestana" data-vista="ajustes">Ajustes</button>
       </nav>
       <button class="btn texto" id="btn-salir">Salir</button>
@@ -45,6 +47,11 @@
           </div>
           <div class="acciones">
             <button class="btn" id="btn-nuevo">+ Episodio</button>
+            <select id="gen-formato" title="Formato de los episodios">
+              <option value="dialogo">Formato: Diálogo</option>
+              <option value="archivo">Formato: Archivo de los abuelos (B/N)</option>
+              <option value="mixto">Formato: Alternar los dos</option>
+            </select>
             <button class="btn primario" id="btn-generar">✨ Generar semana con IA</button>
           </div>
         </div>
@@ -57,6 +64,53 @@
           <input type="search" id="buscar" placeholder="Buscar por título o tema…">
         </div>
         <div id="tablero" class="tablero"></div>
+      </section>
+
+      <!-- Banco -->
+      <section id="panel-banco" class="panel" hidden>
+        <div class="rejilla-ajustes">
+          <div class="tarjeta">
+            <h3>🎵 Banco de canciones</h3>
+            <p class="ayuda">Música original e instrumental creada con Eleven Music (licencia comercial para YouTube y TikTok según tu plan de ElevenLabs). Estilos que gustan a las personas mayores.</p>
+            <form id="form-cancion">
+              <div class="fila">
+                <select id="can-estilo">
+                  <option>Bolero suave</option><option>Rumba catalana</option><option>Rumba congoleña</option>
+                  <option>Son cubano</option><option>Chanson francesa con acordeón</option><option>Pasodoble alegre</option>
+                  <option>Habanera</option><option>Vals lento</option><option>Copla instrumental</option>
+                  <option>Percusión africana suave con guitarra mediterránea</option><option>Jazz de los años 50</option>
+                  <option>Música de cine mudo con piano</option><option>Noticiero de los años 60</option>
+                </select>
+                <select id="can-animo">
+                  <option>nostálgico y cálido</option><option>alegre y juguetón</option><option>tierno y emotivo</option>
+                  <option>divertido, de comedia</option><option>tranquilo y sereno</option><option>esperanzador</option>
+                </select>
+              </div>
+              <div class="fila">
+                <input id="can-titulo" placeholder="Título (opcional)">
+                <select id="can-dur"><option value="20">20 s</option><option value="30" selected>30 s</option><option value="45">45 s</option><option value="60">60 s</option></select>
+              </div>
+              <input id="can-extra" placeholder="Detalle extra (opcional): p. ej. con marimba, final con sonrisa">
+              <button class="btn primario" id="btn-cancion" style="margin-top:.6rem">Crear canción</button>
+            </form>
+            <div id="lista-canciones" class="lista" style="margin-top:1rem"></div>
+          </div>
+
+          <div class="tarjeta">
+            <h3>🎬 Banco de escenarios y clips</h3>
+            <p class="ayuda">La IA usará estos escenarios en los guiones. Guarda aquí también enlaces a tus imágenes o clips ya animados para reutilizarlos.</p>
+            <form id="form-escenario">
+              <input id="esc-nombre" placeholder="Nombre, p. ej. «Mercado de Kimironko»" required>
+              <textarea id="esc-prompt" rows="2" placeholder="Descripción visual en inglés para los prompts" style="margin-top:.4rem"></textarea>
+              <div class="fila" style="margin-top:.4rem">
+                <input id="esc-imagen" placeholder="Enlace a imagen (opcional)">
+                <input id="esc-clip" placeholder="Enlace a clip (opcional)">
+              </div>
+              <button class="btn">Añadir escenario</button>
+            </form>
+            <div id="lista-escenarios" class="lista" style="margin-top:1rem"></div>
+          </div>
+        </div>
       </section>
 
       <!-- Ajustes -->
@@ -113,6 +167,24 @@
         <label>Hora<input type="time" id="ep-hora"></label>
         <label>Tema<select id="ep-tema"><option value="">—</option></select></label>
       </div>
+      <div class="dlg-meta metodo">
+        <label>Formato<select id="ep-formato"><option value="dialogo">Diálogo</option><option value="archivo">Archivo de los abuelos</option></select></label>
+        <label>PERMA<select id="ep-perma"></select></label>
+        <label>Fortaleza VIA<select id="ep-fortaleza"></select></label>
+        <label>Paso FORTE<input id="ep-paso_forte" placeholder="Tu paso del método"></label>
+        <label>Escenario<input id="ep-escenario" list="dl-escenarios"></label>
+        <label>Canción<select id="ep-cancion"><option value="">—</option></select></label>
+      </div>
+      <datalist id="dl-escenarios"></datalist>
+      <div class="produccion" id="ep-produccion">
+        <div class="prod-cab">
+          <b>🎙 Producción de audio</b>
+          <span class="espacio"></span>
+          <button type="button" class="btn" id="ep-voces">Generar voces</button>
+          <button type="button" class="btn" id="ep-crear-musica">Crear música para este episodio</button>
+        </div>
+        <div id="ep-audios" class="audios"></div>
+      </div>
       <div id="ep-campos" class="campos"></div>
       <footer class="dlg-pie">
         <button type="button" class="btn peligro" id="ep-borrar">Borrar</button>
@@ -131,7 +203,9 @@
       <label>Origen<input id="pe-origen"></label>
       <label>Personalidad<textarea id="pe-personalidad" rows="3"></textarea></label>
       <label>Descripción visual (en inglés, para los prompts)<textarea id="pe-visual" rows="3"></textarea></label>
-      <label>Voz (ElevenLabs)<input id="pe-voz"></label>
+      <label>Voice ID de ElevenLabs<input id="pe-voz" placeholder="p. ej. 21m00Tcm4TlvDq8ikWAM"></label>
+      <p class="ayuda">En ElevenLabs: Voices › tu voz › «Copy voice ID».</p>
+      <label>Imagen de referencia (enlace)<input id="pe-imagen" placeholder="https://…"></label>
       <label class="check"><input type="checkbox" id="pe-activo" checked> Activo</label>
       <footer class="dlg-pie">
         <button type="button" class="btn peligro" id="pe-borrar">Borrar</button><span class="espacio"></span>
