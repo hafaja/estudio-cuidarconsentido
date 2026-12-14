@@ -46,7 +46,23 @@ const TEMAS_INICIALES = [
   ["Ubuntu: yo soy porque nosotros somos", "Relaciones"], ["La paciencia del baobab", "Resiliencia"],
 ];
 
-let usuario = null, ajustes = null, personajes = [], temas = [], episodios = [];
+const PERMA = ["Emociones positivas", "Compromiso", "Relaciones", "Sentido", "Logro"];
+const VIA = ["Creatividad", "Curiosidad", "Juicio", "Amor por el aprendizaje", "Perspectiva", "Valentía", "Perseverancia",
+  "Honestidad", "Vitalidad", "Amor", "Amabilidad", "Inteligencia social", "Trabajo en equipo", "Justicia", "Liderazgo",
+  "Perdón", "Humildad", "Prudencia", "Autorregulación", "Apreciación de la belleza", "Gratitud", "Esperanza", "Humor", "Espiritualidad"];
+
+const ESCENARIOS_INICIALES = [
+  { nombre: "Cocina de la abuela", prompt_visual: "warm cozy kitchen, wooden table, clay pots and a coffee pot, morning sunlight through the window" },
+  { nombre: "Mercado de Kigali", prompt_visual: "colorful open-air market in Kigali, fruit stalls, baskets, green hills in the background" },
+  { nombre: "Paseo marítimo de Salou", prompt_visual: "Mediterranean seaside promenade with palm trees, a bench facing the sea, golden afternoon light" },
+  { nombre: "Banco del parque", prompt_visual: "park bench under a large tree, pigeons, soft light, friendly atmosphere" },
+  { nombre: "Sala de baile", prompt_visual: "community dance hall with string lights, older couples dancing, festive and warm" },
+  { nombre: "Colinas de Ruanda", prompt_visual: "terraced green hills of Rwanda at sunrise, banana trees, mist in the valleys" },
+  { nombre: "Noticiero de los años 60", prompt_visual: "1960s black and white newsreel style, film grain, vintage title cards, static camera" },
+  { nombre: "Cine mudo", prompt_visual: "silent film style, black and white, iris transitions, intertitle cards, slightly sped-up comedic motion" },
+];
+
+let usuario = null, ajustes = null, personajes = [], temas = [], episodios = [], canciones = [], escenarios = [];
 let lunesActual = lunesDe(new Date());
 let episodioAbierto = null, personajeAbierto = null;
 
@@ -58,6 +74,19 @@ function toast(msg, error = false) {
   const t = $("#toast"); t.textContent = msg; t.classList.toggle("error", error); t.classList.add("ver");
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("ver"), 3500);
 }
+// Llama a una Edge Function y devuelve el error legible
+async function invocar(fn, body) {
+  const { data, error } = await sb.functions.invoke(fn, { body });
+  if (error) {
+    let detalle = error.message;
+    try { const j = await error.context.json(); detalle = j.error + (j.detalle ? " — " + j.detalle : ""); } catch { /* */ }
+    throw new Error(detalle);
+  }
+  return data;
+}
+const urlFirmada = async (ruta, descarga) =>
+  (await sb.storage.from("estudio").createSignedUrl(ruta, 3600, descarga ? { download: descarga } : undefined)).data?.signedUrl ?? "";
+
 async function copiar(texto) {
   try { await navigator.clipboard.writeText(texto); toast("Copiado"); } catch { toast("No se pudo copiar", true); }
 }
@@ -70,7 +99,17 @@ async function iniciar() {
     return;
   }
   const { data } = await sb.auth.getSession();
-  sb.auth.onAuthStateChange((_e, s) => { if (!s) mostrarLogin(); });
+  sb.auth.onAuthStateChange(async (evento, s) => {
+    if (evento === "PASSWORD_RECOVERY") {
+      const nueva = prompt("Escribe tu nueva contraseña (mínimo 8 caracteres):");
+      if (nueva && nueva.length >= 8) {
+        const { error } = await sb.auth.updateUser({ password: nueva });
+        toast(error ? "No se pudo cambiar: " + error.message : "Contraseña cambiada. ¡Ya puedes usar el Estudio!", !!error);
+      } else if (nueva !== null) toast("La contraseña debe tener al menos 8 caracteres", true);
+      return;
+    }
+    if (!s) mostrarLogin();
+  });
   data.session ? await entrar(data.session.user) : mostrarLogin();
 }
 function mostrarLogin() { $("#vista-app").hidden = true; $("#vista-login").hidden = false; }
@@ -83,6 +122,12 @@ $("#form-login").addEventListener("submit", async (e) => {
   await entrar(data.user);
 });
 $("#btn-salir").addEventListener("click", () => sb.auth.signOut());
+$("#btn-olvido").addEventListener("click", async () => {
+  const email = $("#login-email").value.trim();
+  if (!email) { $("#login-msg").textContent = "Escribe primero tu correo."; return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  $("#login-msg").textContent = error ? "No se pudo enviar: " + error.message : "Te he enviado un correo para crear una contraseña nueva. Ábrelo en este mismo navegador.";
+});
 
 async function entrar(user) {
   const { data: autorizado } = await sb.rpc("estudio_es_autorizado");
@@ -98,18 +143,24 @@ async function entrar(user) {
 }
 
 async function cargarTodo() {
-  const [a, p, t] = await Promise.all([
+  const [a, p, t, c, e] = await Promise.all([
     sb.from("estudio_ajustes").select("*").maybeSingle(),
     sb.from("estudio_personajes").select("*").order("created_at"),
     sb.from("estudio_temas").select("*").order("created_at"),
+    sb.from("estudio_canciones").select("*").order("created_at", { ascending: false }),
+    sb.from("estudio_escenarios").select("*").order("created_at"),
   ]);
+  canciones = c.data ?? []; escenarios = e.data ?? [];
+  if (!e.error && !escenarios.length) {
+    escenarios = (await sb.from("estudio_escenarios").insert(ESCENARIOS_INICIALES).select()).data ?? [];
+  }
   if (a.error) { toast("Error al leer la base de datos. ¿Ejecutaste schema.sql?", true); return; }
   ajustes = a.data;
   personajes = p.data ?? []; temas = t.data ?? [];
   if (!ajustes) await sembrar();
   $("#nombre-serie").textContent = ajustes.serie;
   await cargarEpisodios();
-  pintarAjustes();
+  pintarAjustes(); pintarCanciones(); pintarEscenarios();
 }
 
 // Primera vez: crea ajustes, personajes y temas de ejemplo
@@ -131,7 +182,7 @@ async function cargarEpisodios() {
 // ---------- navegación ----------
 $$(".pestana").forEach((b) => b.addEventListener("click", () => {
   $$(".pestana").forEach((x) => x.classList.toggle("activa", x === b));
-  ["calendario", "tablero", "ajustes"].forEach((v) => ($(`#panel-${v}`).hidden = v !== b.dataset.vista));
+  ["calendario", "tablero", "banco", "ajustes"].forEach((v) => ($(`#panel-${v}`).hidden = v !== b.dataset.vista));
 }));
 $("#sem-ant").onclick = () => { lunesActual = sumar(lunesActual, -7); pintarSemana(); };
 $("#sem-sig").onclick = () => { lunesActual = sumar(lunesActual, 7); pintarSemana(); };
@@ -180,6 +231,8 @@ $("#buscar").addEventListener("input", pintarTablero);
 $("#tablero").addEventListener("click", (e) => { const f = e.target.closest(".ficha"); if (f) abrirEpisodio(f.dataset.id); });
 
 // ---------- editor de episodio ----------
+$("#ep-perma").innerHTML = `<option value="">—</option>` + PERMA.map((x) => `<option>${x}</option>`).join("");
+$("#ep-fortaleza").innerHTML = `<option value="">—</option>` + VIA.map((x) => `<option>${x}</option>`).join("");
 $("#ep-estado").innerHTML = ESTADOS.map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
 $("#ep-campos").innerHTML = CAMPOS.map(([k, n, filas, ancho]) => `
   <div class="campo ${ancho ? "ancho" : ""}">
@@ -198,9 +251,71 @@ function abrirEpisodio(id, fecha) {
   $("#ep-hora").value = ep.hora_publicacion?.slice(0, 5) ?? "";
   $("#ep-tema").value = ep.tema_id ?? "";
   CAMPOS.forEach(([k]) => ($(`#ep-${k}`).value = ep[k] ?? ""));
+  $("#ep-formato").value = ep.formato ?? "dialogo";
+  for (const k of ["perma", "fortaleza"]) {
+    const sel = $(`#ep-${k}`);
+    if (ep[k] && ![...sel.options].some((o) => o.value === ep[k])) sel.add(new Option(ep[k], ep[k]));
+    sel.value = ep[k] ?? "";
+  }
+  $("#ep-paso_forte").value = ep.paso_forte ?? "";
+  $("#ep-escenario").value = ep.escenario ?? "";
+  $("#dl-escenarios").innerHTML = escenarios.map((x) => `<option value="${esc(x.nombre)}">`).join("");
+  $("#ep-cancion").innerHTML = `<option value="">—</option>` + canciones.map((x) => `<option value="${x.id}">${esc(x.titulo)}</option>`).join("");
+  $("#ep-cancion").value = ep.cancion_id ?? "";
   $("#ep-borrar").hidden = !episodioAbierto;
+  $("#ep-produccion").hidden = !episodioAbierto;
+  $("#ep-audios").innerHTML = "";
+  if (episodioAbierto) pintarAudios(episodioAbierto.id);
   $("#dlg-episodio").showModal();
 }
+
+async function pintarAudios(epId) {
+  const caja = $("#ep-audios");
+  const { data } = await sb.from("estudio_audios").select("*").eq("episodio_id", epId).order("orden");
+  const filas = await Promise.all((data ?? []).map(async (a) => {
+    const nombre = a.archivo_path.split("/").pop();
+    const [ver, bajar] = await Promise.all([urlFirmada(a.archivo_path), urlFirmada(a.archivo_path, nombre)]);
+    return `<div class="audio-fila"><span class="quien">${a.orden}. ${esc(a.personaje)}</span>
+      <audio controls preload="none" src="${ver}"></audio><a class="btn texto" href="${bajar}">Descargar</a>
+      <small>${esc(a.texto)}</small></div>`;
+  }));
+  const cancion = canciones.find((c) => c.id === $("#ep-cancion").value);
+  if (cancion?.archivo_path) {
+    const [ver, bajar] = await Promise.all([urlFirmada(cancion.archivo_path), urlFirmada(cancion.archivo_path, cancion.archivo_path.split("/").pop())]);
+    filas.push(`<div class="audio-fila"><span class="quien">🎵 Música</span><audio controls preload="none" src="${ver}"></audio><a class="btn texto" href="${bajar}">Descargar</a><small>${esc(cancion.titulo)}</small></div>`);
+  }
+  caja.innerHTML = filas.join("") || `<p class="ayuda" style="margin:0">Aún no hay audios. Guarda el guion y pulsa «Generar voces».</p>`;
+}
+$("#ep-cancion").addEventListener("change", () => episodioAbierto && pintarAudios(episodioAbierto.id));
+
+$("#ep-voces").addEventListener("click", async () => {
+  if (!episodioAbierto) return;
+  if ($("#ep-guion").value.trim() !== (episodioAbierto.guion ?? "").trim()) return toast("Guarda primero los cambios del guion", true);
+  if (!confirm("Se crearán las voces de todo el diálogo con tu ElevenLabs (gasta créditos). Si ya había voces, se sustituyen. ¿Seguimos?")) return;
+  const b = $("#ep-voces"); b.disabled = true; b.textContent = "Creando voces…";
+  try {
+    const r = await invocar("elevenlabs", { accion: "voces", episodio_id: episodioAbierto.id });
+    toast(`${r.audios.length} audios creados` + (r.omitidos?.length ? ` (sin voz: ${r.omitidos.join(", ")})` : ""));
+    pintarAudios(episodioAbierto.id);
+  } catch (err) { toast("Voces: " + err.message, true); }
+  finally { b.disabled = false; b.textContent = "Generar voces"; }
+});
+
+$("#ep-crear-musica").addEventListener("click", async () => {
+  if (!episodioAbierto) return;
+  if (!confirm("Se creará una música original de 30 s para este episodio con Eleven Music (gasta créditos). ¿Seguimos?")) return;
+  const b = $("#ep-crear-musica"); b.disabled = true; b.textContent = "Componiendo… (hasta 1 min)";
+  try {
+    const r = await invocar("elevenlabs", {
+      accion: "musica", episodio_id: episodioAbierto.id, titulo: "Música · " + $("#ep-titulo").value,
+      estilo: "según la descripción", animo: "cálido y con humor", duracion_s: 30, prompt: $("#ep-musica").value.trim(),
+    });
+    canciones.unshift(r.cancion); episodioAbierto.cancion_id = r.cancion.id;
+    $("#ep-cancion").add(new Option(r.cancion.titulo, r.cancion.id)); $("#ep-cancion").value = r.cancion.id;
+    pintarCanciones(); pintarAudios(episodioAbierto.id); toast("Música creada");
+  } catch (err) { toast("Música: " + err.message, true); }
+  finally { b.disabled = false; b.textContent = "Crear música para este episodio"; }
+});
 $("#form-episodio").addEventListener("submit", async (e) => {
   e.preventDefault();
   const fila = {
@@ -209,6 +324,12 @@ $("#form-episodio").addEventListener("submit", async (e) => {
     fecha_publicacion: $("#ep-fecha").value || null,
     hora_publicacion: $("#ep-hora").value || null,
     tema_id: $("#ep-tema").value || null,
+    formato: $("#ep-formato").value,
+    perma: $("#ep-perma").value || null,
+    fortaleza: $("#ep-fortaleza").value || null,
+    paso_forte: $("#ep-paso_forte").value.trim() || null,
+    escenario: $("#ep-escenario").value.trim() || null,
+    cancion_id: $("#ep-cancion").value || null,
   };
   CAMPOS.forEach(([k]) => (fila[k] = $(`#ep-${k}`).value.trim() || null));
   const q = episodioAbierto ? sb.from("estudio_episodios").update(fila).eq("id", episodioAbierto.id) : sb.from("estudio_episodios").insert(fila);
@@ -237,7 +358,7 @@ $("#btn-generar").addEventListener("click", async () => {
   if (!confirm(`La IA preparará ${n} episodios para la semana que viene (se usa tu clave de la API de Claude). ¿Seguimos?`)) return;
   const b = $("#btn-generar"); b.disabled = true; b.textContent = "Generando… (hasta 1-2 min)";
   try {
-    const { data, error } = await sb.functions.invoke("generar-episodios", { body: { cantidad: n } });
+    const { data, error } = await sb.functions.invoke("generar-episodios", { body: { cantidad: n, formato: $("#gen-formato").value } });
     if (error) {
       let detalle = error.message;
       try { detalle = (await error.context.json()).error ?? detalle; } catch { /* */ }
@@ -280,7 +401,7 @@ $("#form-ajustes").addEventListener("submit", async (e) => {
 
 function pintarPersonajes() {
   $("#lista-personajes").innerHTML = personajes.map((p) => `
-    <div class="item ${p.activo ? "" : "inactivo"}"><div class="txt"><b>${esc(p.nombre)}</b><small>${esc(p.origen ?? "")}</small></div>
+    <div class="item ${p.activo ? "" : "inactivo"}"><div class="txt"><b>${esc(p.nombre)}</b><small>${esc(p.origen ?? "")} · ${p.voz ? "🎙 voz asignada" : "⚠ sin Voice ID"}</small></div>
     <button class="btn texto" data-editar="${p.id}">Editar</button></div>`).join("") || `<p class="ayuda">Aún no hay personajes.</p>`;
 }
 $("#lista-personajes").addEventListener("click", (e) => { const b = e.target.closest("[data-editar]"); if (b) abrirPersonaje(b.dataset.editar); });
@@ -290,14 +411,14 @@ function abrirPersonaje(id) {
   const p = personajeAbierto ?? { activo: true };
   $("#pe-nombre").value = p.nombre ?? ""; $("#pe-origen").value = p.origen ?? "";
   $("#pe-personalidad").value = p.personalidad ?? ""; $("#pe-visual").value = p.prompt_visual ?? "";
-  $("#pe-voz").value = p.voz ?? ""; $("#pe-activo").checked = p.activo;
+  $("#pe-voz").value = p.voz ?? ""; $("#pe-imagen").value = p.imagen_ref_url ?? ""; $("#pe-activo").checked = p.activo;
   $("#pe-borrar").hidden = !personajeAbierto;
   $("#dlg-personaje").showModal();
 }
 $("#form-personaje").addEventListener("submit", async (e) => {
   e.preventDefault();
   const fila = { nombre: $("#pe-nombre").value.trim(), origen: $("#pe-origen").value.trim(), personalidad: $("#pe-personalidad").value.trim(),
-    prompt_visual: $("#pe-visual").value.trim(), voz: $("#pe-voz").value.trim(), activo: $("#pe-activo").checked };
+    prompt_visual: $("#pe-visual").value.trim(), voz: $("#pe-voz").value.trim(), imagen_ref_url: $("#pe-imagen").value.trim() || null, activo: $("#pe-activo").checked };
   const q = personajeAbierto ? sb.from("estudio_personajes").update(fila).eq("id", personajeAbierto.id) : sb.from("estudio_personajes").insert(fila);
   const { error } = await q; if (error) return toast(error.message, true);
   personajes = (await sb.from("estudio_personajes").select("*").order("created_at")).data ?? [];
@@ -331,6 +452,73 @@ $("#lista-temas").addEventListener("click", async (e) => {
   } else if (b && confirm("¿Borrar este tema?")) {
     await sb.from("estudio_temas").delete().eq("id", b.dataset.borrar);
     temas = temas.filter((x) => x.id !== b.dataset.borrar); pintarTemas();
+  }
+});
+
+// ---------- banco de canciones ----------
+async function pintarCanciones() {
+  const caja = $("#lista-canciones");
+  if (!canciones.length) { caja.innerHTML = `<p class="ayuda">Aún no hay canciones. Crea la primera.</p>`; return; }
+  canciones.sort((a, b) => Number(b.favorita) - Number(a.favorita));
+  const filas = await Promise.all(canciones.map(async (c) => {
+    const nombre = c.archivo_path?.split("/").pop() ?? "cancion.mp3";
+    const [ver, bajar] = c.archivo_path ? await Promise.all([urlFirmada(c.archivo_path), urlFirmada(c.archivo_path, nombre)]) : ["", ""];
+    return `<div class="item col"><div class="fila" style="margin:0;align-items:center">
+        <div class="txt"><b>${c.favorita ? '<span class="estrella">★</span> ' : ""}${esc(c.titulo)}</b><small>${esc(c.estilo ?? "")} · ${esc(c.animo ?? "")} · ${c.duracion_s ?? "?"} s</small></div>
+        <div class="acc"><button class="btn texto" data-fav="${c.id}">${c.favorita ? "Quitar ★" : "★"}</button>
+        <a class="btn texto" href="${bajar}">Descargar</a><button class="btn texto peligro" data-borrar-cancion="${c.id}">✕</button></div></div>
+        <audio controls preload="none" src="${ver}"></audio></div>`;
+  }));
+  caja.innerHTML = filas.join("");
+}
+$("#form-cancion").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!confirm("Se creará una canción original con Eleven Music (gasta créditos de ElevenLabs). ¿Seguimos?")) return;
+  const b = $("#btn-cancion"); b.disabled = true; b.textContent = "Componiendo… (hasta 1 min)";
+  try {
+    const estilo = $("#can-estilo").value, animo = $("#can-animo").value;
+    const r = await invocar("elevenlabs", { accion: "musica", estilo, animo, duracion_s: Number($("#can-dur").value),
+      titulo: $("#can-titulo").value.trim() || `${estilo} · ${animo}`, prompt: $("#can-extra").value.trim() });
+    canciones.unshift(r.cancion); $("#can-titulo").value = ""; $("#can-extra").value = "";
+    pintarCanciones(); toast("Canción creada");
+  } catch (err) { toast("Música: " + err.message, true); }
+  finally { b.disabled = false; b.textContent = "Crear canción"; }
+});
+$("#lista-canciones").addEventListener("click", async (e) => {
+  const f = e.target.closest("[data-fav]"), d = e.target.closest("[data-borrar-cancion]");
+  if (f) {
+    const c = canciones.find((x) => x.id === f.dataset.fav);
+    await sb.from("estudio_canciones").update({ favorita: !c.favorita }).eq("id", c.id); c.favorita = !c.favorita; pintarCanciones();
+  } else if (d && confirm("¿Borrar esta canción? No se puede deshacer.")) {
+    const c = canciones.find((x) => x.id === d.dataset.borrarCancion);
+    if (c.archivo_path) await sb.storage.from("estudio").remove([c.archivo_path]);
+    await sb.from("estudio_canciones").delete().eq("id", c.id);
+    canciones = canciones.filter((x) => x.id !== c.id); pintarCanciones();
+  }
+});
+
+// ---------- banco de escenarios ----------
+function pintarEscenarios() {
+  $("#lista-escenarios").innerHTML = escenarios.map((x) => `
+    <div class="item"><div class="txt"><b>${esc(x.nombre)}</b><small>${esc(x.prompt_visual ?? "")}</small>
+      <small>${x.imagen_url ? `<a href="${esc(x.imagen_url)}" target="_blank" rel="noopener">Imagen</a> ` : ""}${x.clip_url ? `<a href="${esc(x.clip_url)}" target="_blank" rel="noopener">Clip</a>` : ""}</small></div>
+      <button class="btn texto" data-copiar-esc="${x.id}">Copiar prompt</button>
+      <button class="btn texto peligro" data-borrar-esc="${x.id}">✕</button></div>`).join("") || `<p class="ayuda">Añade tu primer escenario.</p>`;
+}
+$("#form-escenario").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fila = { nombre: $("#esc-nombre").value.trim(), prompt_visual: $("#esc-prompt").value.trim() || null,
+    imagen_url: $("#esc-imagen").value.trim() || null, clip_url: $("#esc-clip").value.trim() || null };
+  const { data, error } = await sb.from("estudio_escenarios").insert(fila).select().single();
+  if (error) return toast(error.message, true);
+  escenarios.push(data); e.target.reset(); pintarEscenarios();
+});
+$("#lista-escenarios").addEventListener("click", async (e) => {
+  const c = e.target.closest("[data-copiar-esc]"), d = e.target.closest("[data-borrar-esc]");
+  if (c) copiar(escenarios.find((x) => x.id === c.dataset.copiarEsc)?.prompt_visual ?? "");
+  else if (d && confirm("¿Borrar este escenario?")) {
+    await sb.from("estudio_escenarios").delete().eq("id", d.dataset.borrarEsc);
+    escenarios = escenarios.filter((x) => x.id !== d.dataset.borrarEsc); pintarEscenarios();
   }
 });
 
