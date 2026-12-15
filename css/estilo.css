@@ -108,3 +108,38 @@ main{padding:1.2rem;max-width:1400px;margin:0 auto}
 
 @media (max-width:1000px){.semana{grid-template-columns:1fr}.dia{min-height:auto}.nav-semana h2{min-width:0}}
 @media (max-width:700px){.campos{grid-template-columns:1fr}.dlg-meta{grid-template-columns:1fr 1fr}.barra nav{order:3;width:100%}}
+
+.dlg-meta.metodo{grid-template-columns:repeat(3,1fr);margin-top:.2rem}
+.produccion{margin:.2rem 1.1rem .8rem;border:1px solid var(--linea);border-radius:12px;padding:.7rem;background:var(--crema)}
+.prod-cab{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.prod-cab b{color:var(--verde)}
+.audios{display:flex;flex-direction:column;gap:.35rem;margin-top:.6rem}
+.audio-fila{display:grid;grid-template-columns:110px 1fr auto;gap:.5rem;align-items:center;font-size:.85rem}
+.audio-fila audio{width:100%;height:34px}
+.audio-fila .quien{font-weight:800;color:var(--verde)}
+.audio-fila small{grid-column:2/4;color:var(--gris);margin-top:-.2rem}
+.item audio{width:100%;height:34px;margin-top:.3rem}
+.item.col{flex-direction:column;align-items:stretch}
+.item .acc{display:flex;gap:.2rem;justify-content:flex-end}
+.estrella{color:var(--dorado)}
+.acciones select{width:auto}
+@media (max-width:700px){.dlg-meta.metodo{grid-template-columns:1fr 1fr}.audio-fila{grid-template-columns:1fr}}
+
+/* Baúl de los recuerdos */
+.baul{background:linear-gradient(180deg,#fffaf0,#fff)}
+.baul-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap}
+.chips{display:flex;gap:.4rem;flex-wrap:wrap;margin:.2rem 0 1rem}
+.chip-btn{border:1px solid var(--linea);background:#fff;border-radius:999px;padding:.3rem .8rem;cursor:pointer;font-weight:700;font-size:.85rem;color:var(--gris)}
+.chip-btn.activa{background:var(--verde);border-color:var(--verde);color:#fff}
+.baul-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:.8rem}
+.recuerdo{border:1px solid var(--linea);border-radius:14px;padding:.8rem;background:#fff;display:flex;flex-direction:column;gap:.35rem;position:relative;overflow:hidden}
+.recuerdo::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:linear-gradient(90deg,var(--dorado),var(--verde))}
+.recuerdo .icono-cat{font-size:1.4rem}
+.recuerdo b{color:var(--verde);line-height:1.25}
+.recuerdo .meta{color:var(--gris);font-size:.78rem}
+.recuerdo .evoca{font-style:italic;font-size:.88rem;color:var(--tinta)}
+.recuerdo .etq{display:flex;gap:.3rem;flex-wrap:wrap}
+.recuerdo .etq span{font-size:.72rem;font-weight:800;padding:.1rem .5rem;border-radius:999px;background:#f3ead9;color:#8a5a14}
+.recuerdo .etq span.f{background:#e3efe9;color:var(--verde)}
+.recuerdo .acc{display:flex;gap:.2rem;justify-content:flex-end;margin-top:auto}
+.recuerdo img{width:100%;height:130px;object-fit:cover;border-radius:10px}
