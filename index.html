@@ -68,7 +68,19 @@
 
       <!-- Banco -->
       <section id="panel-banco" class="panel" hidden>
-        <div class="rejilla-ajustes">
+        <div class="tarjeta baul">
+          <div class="baul-cab">
+            <div>
+              <h3>🧳 Baúl de los recuerdos</h3>
+              <p class="ayuda">Coches, vestidos, objetos, música y fotos de antes, de aquí y de allá. La IA los usa para que cada short despierte recuerdos, asombro y una sonrisa. Cada pieza trabaja una fortaleza.</p>
+            </div>
+            <button class="btn" id="btn-baul-nuevo">+ Añadir recuerdo</button>
+          </div>
+          <div id="baul-filtros" class="chips"></div>
+          <div id="baul-lista" class="baul-rejilla"></div>
+        </div>
+
+        <div class="rejilla-ajustes" style="margin-top:1rem">
           <div class="tarjeta">
             <h3>🎵 Banco de canciones</h3>
             <p class="ayuda">Música original e instrumental creada con Eleven Music (licencia comercial para YouTube y TikTok según tu plan de ElevenLabs). Estilos que gustan a las personas mayores.</p>
@@ -209,6 +221,24 @@
       <label class="check"><input type="checkbox" id="pe-activo" checked> Activo</label>
       <footer class="dlg-pie">
         <button type="button" class="btn peligro" id="pe-borrar">Borrar</button><span class="espacio"></span>
+        <button class="btn primario">Guardar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Pieza del baúl -->
+  <dialog id="dlg-baul" class="dialogo pequeno">
+    <form id="form-baul" method="dialog">
+      <header class="dlg-cab"><h3>Recuerdo del baúl</h3><button type="button" class="btn icono" data-cerrar>✕</button></header>
+      <label>Categoría<select id="ba-categoria"></select></label>
+      <label>Nombre<input id="ba-nombre" required placeholder="p. ej. El carro de los helados"></label>
+      <div class="fila"><input id="ba-origen" placeholder="Origen (España, Ruanda…)"><input id="ba-decada" placeholder="Década (años 60…)"></div>
+      <label>Qué recuerdo despierta<textarea id="ba-evocacion" rows="2"></textarea></label>
+      <div class="fila"><select id="ba-fortaleza"></select><input id="ba-emocion" placeholder="Emoción (asombro, ternura…)"></div>
+      <label>Descripción visual en inglés (para imagen y vídeo)<textarea id="ba-prompt" rows="3"></textarea></label>
+      <label>Enlace a imagen (opcional)<input id="ba-imagen" placeholder="https://…"></label>
+      <footer class="dlg-pie">
+        <button type="button" class="btn peligro" id="ba-borrar">Borrar</button><span class="espacio"></span>
         <button class="btn primario">Guardar</button>
       </footer>
     </form>
