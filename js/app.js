@@ -1,5 +1,6 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
+import { BAUL_INICIAL, CATEGORIAS_BAUL } from "./baul.js";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (s, r = document) => r.querySelector(s);
@@ -18,6 +19,7 @@ const CAMPOS = [
   ["guion", "Guion (diálogo)", 9, true],
   ["dato_cientifico", "Dato de psicología positiva", 3],
   ["musica", "Música (estilo)", 3],
+  ["recuerdos", "Recuerdos del baúl (objetos, vestuario, música)", 3],
   ["refran_africano", "Refrán africano", 2],
   ["refran_espanol", "Refrán español", 2],
   ["prompts_imagen", "Prompts de imagen (por escena)", 7, true],
@@ -62,7 +64,9 @@ const ESCENARIOS_INICIALES = [
   { nombre: "Cine mudo", prompt_visual: "silent film style, black and white, iris transitions, intertitle cards, slightly sped-up comedic motion" },
 ];
 
-let usuario = null, ajustes = null, personajes = [], temas = [], episodios = [], canciones = [], escenarios = [];
+let usuario = null, ajustes = null, personajes = [], temas = [], episodios = [], canciones = [], escenarios = [], baul = [];
+let filtroBaul = "Todos", piezaAbierta = null;
+const ICONOS_BAUL = { "Vehículos": "🚗", "Vestuario": "👗", "Objetos del hogar": "📻", "Música y baile": "🎶", "Álbum de fotos": "📷", "Juegos y oficios": "🪀" };
 let lunesActual = lunesDe(new Date());
 let episodioAbierto = null, personajeAbierto = null;
 
@@ -143,14 +147,18 @@ async function entrar(user) {
 }
 
 async function cargarTodo() {
-  const [a, p, t, c, e] = await Promise.all([
+  const [a, p, t, c, e, b] = await Promise.all([
     sb.from("estudio_ajustes").select("*").maybeSingle(),
     sb.from("estudio_personajes").select("*").order("created_at"),
     sb.from("estudio_temas").select("*").order("created_at"),
     sb.from("estudio_canciones").select("*").order("created_at", { ascending: false }),
     sb.from("estudio_escenarios").select("*").order("created_at"),
+    sb.from("estudio_baul").select("*").order("created_at"),
   ]);
-  canciones = c.data ?? []; escenarios = e.data ?? [];
+  canciones = c.data ?? []; escenarios = e.data ?? []; baul = b.data ?? [];
+  if (!b.error && !baul.length) {
+    baul = (await sb.from("estudio_baul").insert(BAUL_INICIAL).select()).data ?? [];
+  }
   if (!e.error && !escenarios.length) {
     escenarios = (await sb.from("estudio_escenarios").insert(ESCENARIOS_INICIALES).select()).data ?? [];
   }
@@ -160,7 +168,7 @@ async function cargarTodo() {
   if (!ajustes) await sembrar();
   $("#nombre-serie").textContent = ajustes.serie;
   await cargarEpisodios();
-  pintarAjustes(); pintarCanciones(); pintarEscenarios();
+  pintarAjustes(); pintarCanciones(); pintarEscenarios(); pintarBaul();
 }
 
 // Primera vez: crea ajustes, personajes y temas de ejemplo
@@ -520,6 +528,61 @@ $("#lista-escenarios").addEventListener("click", async (e) => {
     await sb.from("estudio_escenarios").delete().eq("id", d.dataset.borrarEsc);
     escenarios = escenarios.filter((x) => x.id !== d.dataset.borrarEsc); pintarEscenarios();
   }
+});
+
+// ---------- baúl de los recuerdos ----------
+$("#ba-categoria").innerHTML = CATEGORIAS_BAUL.map((c) => `<option>${c}</option>`).join("");
+$("#ba-fortaleza").innerHTML = `<option value="">Fortaleza VIA…</option>` + VIA.map((x) => `<option>${x}</option>`).join("");
+function pintarBaul() {
+  const cats = ["Todos", ...CATEGORIAS_BAUL];
+  $("#baul-filtros").innerHTML = cats.map((c) => {
+    const n = c === "Todos" ? baul.length : baul.filter((x) => x.categoria === c).length;
+    return `<button class="chip-btn ${c === filtroBaul ? "activa" : ""}" data-cat="${esc(c)}">${ICONOS_BAUL[c] ?? "✨"} ${esc(c)} · ${n}</button>`;
+  }).join("");
+  const lista = baul.filter((x) => filtroBaul === "Todos" || x.categoria === filtroBaul);
+  $("#baul-lista").innerHTML = lista.map((x) => `
+    <div class="recuerdo">
+      ${x.imagen_url ? `<img src="${esc(x.imagen_url)}" alt="" loading="lazy">` : `<span class="icono-cat">${ICONOS_BAUL[x.categoria] ?? "✨"}</span>`}
+      <b>${esc(x.nombre)}</b>
+      <span class="meta">${esc(x.origen ?? "")}${x.decada ? " · " + esc(x.decada) : ""}</span>
+      ${x.evocacion ? `<span class="evoca">«${esc(x.evocacion)}»</span>` : ""}
+      <div class="etq">${x.fortaleza ? `<span class="f">💪 ${esc(x.fortaleza)}</span>` : ""}${x.emocion ? `<span>✨ ${esc(x.emocion)}</span>` : ""}</div>
+      <div class="acc">
+        <button class="btn texto" data-copiar-baul="${x.id}">Copiar prompt</button>
+        <button class="btn texto" data-editar-baul="${x.id}">Editar</button>
+      </div>
+    </div>`).join("") || `<p class="ayuda">No hay recuerdos en esta categoría todavía.</p>`;
+}
+$("#baul-filtros").addEventListener("click", (e) => { const b = e.target.closest("[data-cat]"); if (b) { filtroBaul = b.dataset.cat; pintarBaul(); } });
+$("#baul-lista").addEventListener("click", (e) => {
+  const c = e.target.closest("[data-copiar-baul]"), ed = e.target.closest("[data-editar-baul]");
+  if (c) copiar(baul.find((x) => x.id === c.dataset.copiarBaul)?.prompt_visual ?? "");
+  if (ed) abrirPieza(ed.dataset.editarBaul);
+});
+$("#btn-baul-nuevo").addEventListener("click", () => abrirPieza(null));
+function abrirPieza(id) {
+  piezaAbierta = id ? baul.find((x) => x.id === id) : null;
+  const x = piezaAbierta ?? { categoria: filtroBaul !== "Todos" ? filtroBaul : CATEGORIAS_BAUL[0] };
+  $("#ba-categoria").value = x.categoria; $("#ba-nombre").value = x.nombre ?? ""; $("#ba-origen").value = x.origen ?? "";
+  $("#ba-decada").value = x.decada ?? ""; $("#ba-evocacion").value = x.evocacion ?? ""; $("#ba-fortaleza").value = x.fortaleza ?? "";
+  $("#ba-emocion").value = x.emocion ?? ""; $("#ba-prompt").value = x.prompt_visual ?? ""; $("#ba-imagen").value = x.imagen_url ?? "";
+  $("#ba-borrar").hidden = !piezaAbierta;
+  $("#dlg-baul").showModal();
+}
+$("#form-baul").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = (id) => $(id).value.trim() || null;
+  const fila = { categoria: $("#ba-categoria").value, nombre: $("#ba-nombre").value.trim(), origen: v("#ba-origen"), decada: v("#ba-decada"),
+    evocacion: v("#ba-evocacion"), fortaleza: v("#ba-fortaleza"), emocion: v("#ba-emocion"), prompt_visual: v("#ba-prompt"), imagen_url: v("#ba-imagen") };
+  const q = piezaAbierta ? sb.from("estudio_baul").update(fila).eq("id", piezaAbierta.id).select().single() : sb.from("estudio_baul").insert(fila).select().single();
+  const { data, error } = await q; if (error) return toast(error.message, true);
+  baul = piezaAbierta ? baul.map((x) => (x.id === data.id ? data : x)) : [...baul, data];
+  $("#dlg-baul").close(); pintarBaul(); toast("Recuerdo guardado");
+});
+$("#ba-borrar").addEventListener("click", async () => {
+  if (!piezaAbierta || !confirm("¿Borrar este recuerdo del baúl?")) return;
+  await sb.from("estudio_baul").delete().eq("id", piezaAbierta.id);
+  baul = baul.filter((x) => x.id !== piezaAbierta.id); $("#dlg-baul").close(); pintarBaul();
 });
 
 iniciar();
