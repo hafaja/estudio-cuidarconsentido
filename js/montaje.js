@@ -1,0 +1,271 @@
+// Montaje automático de un short vertical (1080x1920) en el navegador.
+// Junta imágenes (con movimiento suave de cámara), voces en orden, música de fondo,
+// subtítulos grandes y un rótulo final. Graba con MediaRecorder (MP4 si el navegador
+// lo permite; si no, WebM). No necesita ningún servicio externo.
+
+const W = 1080, H = 1920, FPS = 30;
+const VERDE = "#20564A", DORADO = "#DD9C44", CREMA = "#FAF7F1";
+
+function cargarImagen(url) {
+  return new Promise((ok, ko) => {
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    im.onload = () => ok(im);
+    im.onerror = () => ko(new Error("No se pudo cargar una imagen"));
+    im.src = url;
+  });
+}
+
+async function cargarAudio(ctx, url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("No se pudo descargar un audio");
+  return await ctx.decodeAudioData(await r.arrayBuffer());
+}
+
+function partirLineas(ctx, texto, ancho) {
+  const palabras = String(texto).split(/\s+/);
+  const lineas = [];
+  let actual = "";
+  for (const p of palabras) {
+    const prueba = actual ? actual + " " + p : p;
+    if (ctx.measureText(prueba).width > ancho && actual) { lineas.push(actual); actual = p; }
+    else actual = prueba;
+  }
+  if (actual) lineas.push(actual);
+  return lineas;
+}
+
+function rectRedondo(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// Dibuja la imagen cubriendo todo el lienzo, con zoom/desplazamiento (efecto documental)
+function dibujarCubriendo(ctx, im, progreso, par) {
+  const escalaBase = Math.max(W / im.width, H / im.height);
+  const zoom = par ? 1 + 0.12 * progreso : 1.12 - 0.12 * progreso;
+  const s = escalaBase * zoom;
+  const w = im.width * s, h = im.height * s;
+  const despX = (par ? -1 : 1) * 40 * (progreso - 0.5);
+  ctx.drawImage(im, (W - w) / 2 + despX, (H - h) / 2, w, h);
+}
+
+function elegirMime() {
+  const opciones = [
+    "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+    "video/mp4;codecs=avc1,mp4a",
+    "video/mp4",
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+  ];
+  return opciones.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
+}
+
+/**
+ * @param {object} o
+ *  o.imagenes: [url]              imágenes de las escenas, en orden
+ *  o.lineas:   [{personaje, texto, url}]  audios de voz en orden
+ *  o.musica:   url | null
+ *  o.titulo, o.leccion, o.reto, o.serie
+ *  o.archivo:  boolean (blanco y negro con grano)
+ *  o.alProgreso(fraccion, texto)
+ * @returns {Promise<{blob, ext, mime}>}
+ */
+export async function montarVideo(o) {
+  const aviso = o.alProgreso || (() => {});
+  const mime = elegirMime();
+  if (!mime) throw new Error("Este navegador no puede grabar vídeo. Usa Google Chrome actualizado.");
+
+  aviso(0, "Cargando voces y música…");
+  const actx = new (window.AudioContext || window.webkitAudioContext)();
+  await actx.resume();
+  const buffers = [];
+  for (const l of o.lineas) buffers.push(await cargarAudio(actx, l.url));
+  const musica = o.musica ? await cargarAudio(actx, o.musica).catch(() => null) : null;
+
+  aviso(0, "Cargando imágenes…");
+  const imagenes = [];
+  for (const u of o.imagenes) { try { imagenes.push(await cargarImagen(u)); } catch { /* se salta */ } }
+
+  // ---- Línea de tiempo ----
+  const INICIO = 0.8, PAUSA = 0.35, CIERRE = 4.5;
+  let t = INICIO;
+  const tramos = buffers.map((b, i) => { const ini = t; t += b.duration + PAUSA; return { ini, fin: ini + b.duration, ...o.lineas[i] }; });
+  const finVoces = t;
+  const total = finVoces + CIERRE;
+  const durEscena = finVoces / Math.max(imagenes.length, 1);
+
+  // ---- Lienzo y grabación ----
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const destino = actx.createMediaStreamDestination();
+  const flujo = canvas.captureStream(FPS);
+  destino.stream.getAudioTracks().forEach((tr) => flujo.addTrack(tr));
+  const grabadora = new MediaRecorder(flujo, { mimeType: mime, videoBitsPerSecond: 6_000_000, audioBitsPerSecond: 160_000 });
+  const trozos = [];
+  grabadora.ondataavailable = (e) => e.data.size && trozos.push(e.data);
+  const terminado = new Promise((ok) => (grabadora.onstop = ok));
+
+  // ---- Programar audio ----
+  const base = actx.currentTime + 0.3;
+  tramos.forEach((tr, i) => {
+    const src = actx.createBufferSource();
+    src.buffer = buffers[i];
+    src.connect(destino);
+    src.start(base + tr.ini);
+  });
+  if (musica) {
+    const src = actx.createBufferSource();
+    src.buffer = musica;
+    src.loop = musica.duration < total;
+    const g = actx.createGain();
+    g.gain.setValueAtTime(0, base);
+    g.gain.linearRampToValueAtTime(0.16, base + 1);
+    g.gain.setValueAtTime(0.16, base + finVoces - 0.3);
+    g.gain.linearRampToValueAtTime(0.4, base + finVoces + 0.5);
+    g.gain.setValueAtTime(0.4, base + total - 1.4);
+    g.gain.linearRampToValueAtTime(0, base + total);
+    src.connect(g).connect(destino);
+    src.start(base);
+    src.stop(base + total + 0.1);
+  }
+
+  // ---- Dibujo ----
+  const grano = document.createElement("canvas");
+  grano.width = 270; grano.height = 480;
+  const gctx = grano.getContext("2d");
+  function pintarGrano() {
+    const d = gctx.createImageData(grano.width, grano.height);
+    for (let i = 0; i < d.data.length; i += 4) {
+      const v = Math.random() * 255;
+      d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 22;
+    }
+    gctx.putImageData(d, 0, 0);
+  }
+
+  function dibujarEscenas(seg) {
+    if (!imagenes.length) {
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, VERDE); grad.addColorStop(1, "#0f2f28");
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+      return;
+    }
+    const i = Math.min(Math.floor(seg / durEscena), imagenes.length - 1);
+    const p = Math.min(Math.max((seg - i * durEscena) / durEscena, 0), 1);
+    ctx.save();
+    if (o.archivo) ctx.filter = "grayscale(1) contrast(1.15) brightness(" + (0.97 + Math.random() * 0.06) + ")";
+    const FUNDIDO = 0.6;
+    const dentro = seg - i * durEscena;
+    if (i > 0 && dentro < FUNDIDO) {
+      dibujarCubriendo(ctx, imagenes[i - 1], 1, (i - 1) % 2 === 0);
+      ctx.globalAlpha = dentro / FUNDIDO;
+    }
+    dibujarCubriendo(ctx, imagenes[i], p, i % 2 === 0);
+    ctx.restore();
+    if (o.archivo) {
+      pintarGrano();
+      ctx.drawImage(grano, 0, 0, W, H);
+      const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.75);
+      v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.55)");
+      ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function dibujarTitulo(seg) {
+    if (seg > 3.2 || !o.titulo) return;
+    const alfa = seg < 0.4 ? seg / 0.4 : seg > 2.7 ? Math.max(0, (3.2 - seg) / 0.5) : 1;
+    ctx.save();
+    ctx.globalAlpha = alfa;
+    ctx.font = "800 72px Nunito, Arial, sans-serif";
+    const lineas = partirLineas(ctx, o.titulo, W - 160);
+    const alto = lineas.length * 86 + 60;
+    ctx.fillStyle = "rgba(15,47,40,0.78)";
+    rectRedondo(ctx, 60, 170, W - 120, alto, 36); ctx.fill();
+    ctx.fillStyle = CREMA; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    lineas.forEach((l, k) => ctx.fillText(l, W / 2, 200 + k * 86));
+    ctx.restore();
+  }
+
+  function dibujarSubtitulo(seg) {
+    const tr = tramos.find((x) => seg >= x.ini - 0.05 && seg <= x.fin + 0.25);
+    if (!tr) return;
+    ctx.save();
+    ctx.font = "800 64px Nunito, Arial, sans-serif";
+    const lineas = partirLineas(ctx, tr.texto, W - 180);
+    const altoLinea = 78;
+    const alto = 70 + lineas.length * altoLinea + 40;
+    const y = H - 330 - alto;
+    ctx.fillStyle = "rgba(0,0,0,0.62)";
+    rectRedondo(ctx, 50, y, W - 100, alto, 34); ctx.fill();
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.font = "800 40px Nunito, Arial, sans-serif";
+    ctx.fillStyle = DORADO;
+    ctx.fillText(String(tr.personaje || "").toUpperCase(), W / 2, y + 26);
+    ctx.font = "800 64px Nunito, Arial, sans-serif";
+    ctx.fillStyle = "#fff";
+    lineas.forEach((l, k) => ctx.fillText(l, W / 2, y + 80 + k * altoLinea));
+    ctx.restore();
+  }
+
+  function dibujarCierre(seg) {
+    const d = seg - finVoces;
+    if (d < 0) return;
+    const alfa = Math.min(d / 0.6, 1);
+    ctx.save();
+    ctx.globalAlpha = alfa;
+    ctx.fillStyle = VERDE; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.fillStyle = DORADO; ctx.font = "800 44px Nunito, Arial, sans-serif";
+    ctx.fillText((o.serie || "Dos abuelos, dos mundos").toUpperCase(), W / 2, 300);
+    ctx.fillStyle = CREMA; ctx.font = "800 70px Nunito, Arial, sans-serif";
+    let y = 520;
+    const bloques = String(o.leccion || "").split(/\s*\/\s*|\n/).filter(Boolean);
+    for (const b of bloques) {
+      for (const l of partirLineas(ctx, b, W - 180)) { ctx.fillText(l, W / 2, y); y += 86; }
+      y += 40;
+    }
+    if (o.reto) {
+      y += 30;
+      ctx.fillStyle = DORADO; ctx.font = "800 46px Nunito, Arial, sans-serif";
+      ctx.fillText("✨ RETO", W / 2, y); y += 70;
+      ctx.fillStyle = CREMA; ctx.font = "700 52px Nunito, Arial, sans-serif";
+      for (const l of partirLineas(ctx, o.reto, W - 200)) { ctx.fillText(l, W / 2, y); y += 66; }
+    }
+    ctx.fillStyle = DORADO; ctx.font = "800 54px Nunito, Arial, sans-serif";
+    ctx.fillText("CuidarConSentido", W / 2, H - 260);
+    ctx.restore();
+  }
+
+  try { await document.fonts.load("800 64px Nunito"); } catch { /* */ }
+
+  grabadora.start(250);
+  aviso(0, "Montando… mantén esta pestaña visible");
+  await new Promise((ok) => {
+    function cuadro() {
+      const seg = actx.currentTime - base;
+      ctx.clearRect(0, 0, W, H);
+      if (seg < finVoces + 0.6) {
+        dibujarEscenas(Math.max(seg, 0));
+        dibujarTitulo(Math.max(seg, 0));
+        dibujarSubtitulo(seg);
+      }
+      dibujarCierre(seg);
+      aviso(Math.min(Math.max(seg / total, 0), 1), "Montando… mantén esta pestaña visible");
+      if (seg >= total) return ok();
+      requestAnimationFrame(cuadro);
+    }
+    requestAnimationFrame(cuadro);
+  });
+  grabadora.stop();
+  await terminado;
+  await actx.close();
+  const tipo = mime.split(";")[0];
+  return { blob: new Blob(trozos, { type: tipo }), ext: tipo.includes("mp4") ? "mp4" : "webm", mime: tipo };
+}

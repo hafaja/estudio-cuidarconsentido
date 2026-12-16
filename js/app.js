@@ -1,6 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 import { BAUL_INICIAL, CATEGORIAS_BAUL } from "./baul.js";
+import { montarVideo } from "./montaje.js";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (s, r = document) => r.querySelector(s);
@@ -286,7 +287,9 @@ function abrirEpisodio(id, fecha) {
   $("#ep-borrar").hidden = !episodioAbierto;
   $("#ep-produccion").hidden = !episodioAbierto;
   $("#ep-audios").innerHTML = "";
-  if (episodioAbierto) pintarAudios(episodioAbierto.id);
+  $("#ep-montaje").hidden = !episodioAbierto;
+  $("#ep-video").hidden = true; $("#ep-video").innerHTML = ""; $("#ep-mont-estado").hidden = true;
+  if (episodioAbierto) { pintarAudios(episodioAbierto.id); pintarImagenes(episodioAbierto.id); }
   $("#dlg-episodio").showModal();
 }
 
@@ -474,6 +477,75 @@ $("#lista-temas").addEventListener("click", async (e) => {
     await sb.from("estudio_temas").delete().eq("id", b.dataset.borrar);
     temas = temas.filter((x) => x.id !== b.dataset.borrar); pintarTemas();
   }
+});
+
+// ---------- montaje del vídeo ----------
+const carpetaImg = (epId) => `${usuario.id}/episodios/${epId}/img`;
+let imagenesEp = [];
+async function pintarImagenes(epId) {
+  const { data } = await sb.storage.from("estudio").list(carpetaImg(epId), { sortBy: { column: "name", order: "asc" } });
+  const archivos = (data ?? []).filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
+  imagenesEp = await Promise.all(archivos.map(async (f) => ({ ruta: `${carpetaImg(epId)}/${f.name}`, url: await urlFirmada(`${carpetaImg(epId)}/${f.name}`) })));
+  $("#ep-imgs").innerHTML = imagenesEp.map((x, i) => `<div class="miniatura"><img src="${x.url}" alt=""><span class="num">${i + 1}</span><button type="button" data-quitar-img="${esc(x.ruta)}" title="Quitar">✕</button></div>`).join("");
+}
+$("#ep-subir-img").addEventListener("change", async (e) => {
+  if (!episodioAbierto) return;
+  const files = [...e.target.files];
+  e.target.value = "";
+  let n = imagenesEp.length;
+  for (const f of files) {
+    n++;
+    const ext = (f.name.split(".").pop() || "png").toLowerCase();
+    const ruta = `${carpetaImg(episodioAbierto.id)}/${String(n).padStart(2, "0")}-${Date.now()}.${ext}`;
+    const { error } = await sb.storage.from("estudio").upload(ruta, f, { contentType: f.type });
+    if (error) { toast("Imagen: " + error.message, true); break; }
+  }
+  pintarImagenes(episodioAbierto.id);
+});
+$("#ep-imgs").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-quitar-img]"); if (!b || !episodioAbierto) return;
+  await sb.storage.from("estudio").remove([b.dataset.quitarImg]);
+  pintarImagenes(episodioAbierto.id);
+});
+
+function sacarLeccion(ep) {
+  const lineas = String(ep.guion ?? "").split(/\r?\n/).map((l) => l.replace(/^[^:]{1,30}:\s*/, "").replace(/\[[^\]]*\]/g, "").trim());
+  const es = lineas.find((l) => /hoy aprendemos/i.test(l));
+  const fr = lineas.find((l) => /aujourd.hui,? on apprend/i.test(l));
+  if (es || fr) return [es, fr].filter(Boolean).join(" / ");
+  return ep.gancho || ep.titulo;
+}
+
+$("#ep-montar").addEventListener("click", async () => {
+  if (!episodioAbierto) return;
+  const ep = episodioAbierto;
+  const { data: audios } = await sb.from("estudio_audios").select("*").eq("episodio_id", ep.id).order("orden");
+  if (!audios?.length) return toast("Primero pulsa «Generar voces»", true);
+  const lineas = await Promise.all(audios.map(async (a) => ({ personaje: a.personaje, texto: a.texto, url: await urlFirmada(a.archivo_path) })));
+  const cancion = canciones.find((c) => c.id === ($("#ep-cancion").value || ep.cancion_id));
+  const musica = cancion?.archivo_path ? await urlFirmada(cancion.archivo_path) : null;
+  let imgs = imagenesEp.map((x) => x.url);
+  if (!imgs.length) imgs = personajes.filter((p) => p.activo && p.imagen_ref_url && p.nombre !== "Narrador").map((p) => p.imagen_ref_url);
+
+  const b = $("#ep-montar"); b.disabled = true;
+  const caja = $("#ep-mont-estado"); caja.hidden = false; $("#ep-video").hidden = true;
+  try {
+    const res = await montarVideo({
+      imagenes: imgs, lineas, musica,
+      titulo: ep.titulo, leccion: sacarLeccion(ep), reto: ep.reto, serie: ajustes?.serie,
+      archivo: (ep.formato ?? $("#ep-formato").value) === "archivo",
+      alProgreso: (f, txt) => { caja.querySelector("span").style.width = Math.round(f * 100) + "%"; caja.querySelector("small").textContent = `${txt} ${Math.round(f * 100)}%`; },
+    });
+    const url = URL.createObjectURL(res.blob);
+    const nombre = (ep.titulo || "episodio").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/(^-|-$)/g, "").toLowerCase() + "." + res.ext;
+    $("#ep-video").innerHTML = `<video src="${url}" controls playsinline></video>
+      <div class="acc-video"><b>✅ Vídeo montado</b><small>${(res.blob.size / 1048576).toFixed(1)} MB · ${res.ext.toUpperCase()}</small>
+      <a class="btn primario" href="${url}" download="${nombre}">⬇ Descargar vídeo</a>
+      <small class="ayuda">Revísalo y, si te gusta, pásalo a «Vídeo listo».</small></div>`;
+    $("#ep-video").hidden = false; caja.hidden = true;
+    toast("¡Vídeo montado!");
+  } catch (err) { toast("Montaje: " + err.message, true); caja.hidden = true; }
+  finally { b.disabled = false; }
 });
 
 // ---------- banco de canciones ----------
