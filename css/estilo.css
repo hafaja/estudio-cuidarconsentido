@@ -146,3 +146,16 @@ main{padding:1.2rem;max-width:1400px;margin:0 auto}
 
 .con-pass summary{cursor:pointer;color:var(--verde);font-weight:700;font-size:.9rem}
 .con-pass[open]{display:flex;flex-direction:column;gap:.4rem}
+
+/* Montaje */
+.miniaturas{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}
+.miniatura{position:relative;width:84px;height:150px;border-radius:10px;overflow:hidden;border:1px solid var(--linea);background:#fff}
+.miniatura img{width:100%;height:100%;object-fit:cover}
+.miniatura .num{position:absolute;top:4px;left:6px;background:var(--verde);color:#fff;font-size:.72rem;font-weight:800;border-radius:6px;padding:0 .35rem}
+.miniatura button{position:absolute;top:3px;right:3px;border:none;border-radius:50%;width:22px;height:22px;background:rgba(0,0,0,.6);color:#fff;cursor:pointer;font-size:.75rem}
+.mont-estado{margin-top:.7rem}
+.barra-prog{height:10px;border-radius:99px;background:#e9e3d6;overflow:hidden}
+.barra-prog span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--dorado),var(--verde));transition:width .2s}
+.video-final{margin-top:.8rem;display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap}
+.video-final video{width:220px;aspect-ratio:9/16;border-radius:14px;background:#000}
+.video-final .acc-video{display:flex;flex-direction:column;gap:.5rem}
