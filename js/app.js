@@ -66,7 +66,7 @@ const ESCENARIOS_INICIALES = [
 
 let usuario = null, ajustes = null, personajes = [], temas = [], episodios = [], canciones = [], escenarios = [], baul = [];
 let filtroBaul = "Todos", piezaAbierta = null;
-const ICONOS_BAUL = { "Vehículos": "🚗", "Vestuario": "👗", "Objetos del hogar": "📻", "Música y baile": "🎶", "Álbum de fotos": "📷", "Juegos y oficios": "🪀", "Cocina de antes": "🍲" };
+const ICONOS_BAUL = { "Vehículos": "🚗", "Vestuario": "👗", "Objetos del hogar": "📻", "Música y baile": "🎶", "Álbum de fotos": "📷", "Juegos y oficios": "🪀", "Cocina de antes": "🍲", "Celebraciones": "💒" };
 let lunesActual = lunesDe(new Date());
 let episodioAbierto = null, personajeAbierto = null;
 
@@ -121,11 +121,24 @@ function mostrarLogin() { $("#vista-app").hidden = true; $("#vista-login").hidde
 $("#form-login").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("#login-msg").textContent = "";
+  if (!$("#login-pass").value) { $("#login-msg").textContent = "Escribe tu contraseña o usa el enlace al correo."; return; }
   const { data, error } = await sb.auth.signInWithPassword({ email: $("#login-email").value.trim(), password: $("#login-pass").value });
   if (error) { $("#login-msg").textContent = "Correo o contraseña incorrectos."; return; }
   await entrar(data.user);
 });
 $("#btn-salir").addEventListener("click", () => sb.auth.signOut());
+$("#btn-enlace").addEventListener("click", async () => {
+  const email = $("#login-email").value.trim();
+  if (!email) { $("#login-msg").textContent = "Escribe primero tu correo."; return; }
+  const b = $("#btn-enlace"); b.disabled = true;
+  // shouldCreateUser: false → nunca crea cuentas nuevas; solo entra quien ya está autorizado
+  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
+  b.disabled = false;
+  $("#login-msg").style.color = error ? "" : "var(--verde)";
+  $("#login-msg").textContent = error
+    ? "No se pudo enviar. Comprueba el correo (debe ser el de tu cuenta) o espera un minuto y vuelve a intentarlo."
+    : "📬 ¡Listo! Abre tu correo y pulsa el enlace. Hazlo en este mismo navegador.";
+});
 $("#btn-olvido").addEventListener("click", async () => {
   const email = $("#login-email").value.trim();
   if (!email) { $("#login-msg").textContent = "Escribe primero tu correo."; return; }
