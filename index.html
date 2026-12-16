@@ -142,7 +142,7 @@
             <label>Idioma
               <select id="aj-idioma">
                 <option value="es">Español</option><option value="fr">Francés</option>
-                <option value="ca">Catalán</option><option value="mix">Español + frases en kinyarwanda/francés</option>
+                <option value="ca">Catalán</option><option value="mix">Español con toques de francés (comprensible para francófonos)</option>
               </select>
             </label>
             <label>Tono y enfoque<textarea id="aj-tono" rows="3"></textarea></label>
@@ -201,6 +201,20 @@
           <button type="button" class="btn" id="ep-crear-musica">Crear música para este episodio</button>
         </div>
         <div id="ep-audios" class="audios"></div>
+      </div>
+      <div class="produccion" id="ep-montaje">
+        <div class="prod-cab">
+          <b>🎬 Montaje del vídeo</b>
+          <span class="espacio"></span>
+          <label class="btn" style="margin:0;flex-direction:row;color:inherit">🖼 Añadir imágenes de escenas
+            <input type="file" id="ep-subir-img" accept="image/png,image/jpeg,image/webp" multiple hidden>
+          </label>
+          <button type="button" class="btn primario" id="ep-montar">🎬 Montar vídeo</button>
+        </div>
+        <p class="ayuda" style="margin:.5rem 0 0">Sube 3-5 imágenes en el orden de las escenas (créalas con los prompts de imagen). Si no subes ninguna, se usan las fotos de los personajes.</p>
+        <div id="ep-imgs" class="miniaturas"></div>
+        <div id="ep-mont-estado" class="mont-estado" hidden><div class="barra-prog"><span></span></div><small></small></div>
+        <div id="ep-video" class="video-final" hidden></div>
       </div>
       <div id="ep-campos" class="campos"></div>
       <footer class="dlg-pie">

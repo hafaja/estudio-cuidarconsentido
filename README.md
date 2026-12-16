@@ -28,6 +28,35 @@ En Supabase, abre el proyecto **cuidatea** y ve a **Edge Functions → Secrets �
 
 Sin ese secreto, el botón "Generar semana con IA" avisará de que falta la clave. Todo lo demás funciona sin ella.
 
+## Fase 2: voces, música y bancos
+
+- **Banco** (pestaña nueva): canciones originales instrumentales creadas con Eleven Music, en estilos que gustan a las personas mayores, y escenarios o clips reutilizables.
+- **En cada episodio**: formato (Diálogo o *Archivo de los abuelos* en blanco y negro), PERMA, fortaleza VIA, paso FORTE, escenario y canción.
+- **🎙 Generar voces**: un MP3 por cada línea «NOMBRE: texto» del guion, con la voz de ElevenLabs de cada personaje.
+- **Crear música para este episodio**: compone una pista de 30 s a partir de la descripción del campo Música.
+
+Para que funcione:
+1. En Supabase › Edge Functions › Secrets añade `ELEVENLABS_API_KEY` con tu clave de ElevenLabs (Profile › API Keys).
+2. En el Estudio › Ajustes › Personajes, pega el **Voice ID** de cada personaje (ElevenLabs › Voices › tu voz › Copy voice ID).
+
+Los audios se guardan en el almacén privado `estudio` de Supabase. Solo tú puedes oírlos o descargarlos.
+
+## 🧳 Baúl de los recuerdos
+
+En la pestaña **Banco**: 34 piezas de inicio de España, Cataluña, Ruanda y África, como coches antiguos, vestidos (lunares, mushanana, kitenge, mantón de Manila…), radio de válvulas, tocadiscos, agaseke, verbena, tambores ingoma, fotos de boda, igisoro, el afilador… Cada pieza lleva el recuerdo que despierta, su fortaleza VIA, su emoción y su prompt visual en inglés.
+
+Al generar la semana, la IA asigna 3 recuerdos de categorías distintas a cada episodio, con un **momento de asombro** y un final de bienestar. Puedes añadir tus propios recuerdos con «+ Añadir recuerdo».
+
+## 🎬 Montar vídeo (en el navegador)
+
+En la ficha de cada episodio:
+1. **🎙 Generar voces** (y, si quieres, **Crear música**).
+2. **🖼 Añadir imágenes de escenas**: 3-5 imágenes, en orden. Si no subes ninguna, se usan las fotos de los personajes.
+3. **🎬 Montar vídeo**: monta un short vertical 1080×1920 con movimiento suave de cámara, voces, música, subtítulos y rótulo final («Hoy aprendemos… / Aujourd'hui, on apprend…» + reto). El formato *Archivo de los abuelos* sale en blanco y negro con grano y viñeta.
+4. Revísalo y **⬇ Descargar vídeo**.
+
+Se graba en tiempo real (un vídeo de 30 s tarda unos 30 s): **mantén la pestaña visible**. Usa Google Chrome actualizado (sale en MP4).
+
 ## Publicar en GitHub Pages
 
 1. Crea un repositorio nuevo, por ejemplo `hafaja/estudio-cuidarconsentido`.
