@@ -15,9 +15,14 @@
     <form id="form-login" class="tarjeta login-caja">
       <div class="marca"><span class="logo">CS</span><div><b>Estudio</b><small>CuidarConSentido</small></div></div>
       <label>Correo<input type="email" id="login-email" required autocomplete="username"></label>
-      <label>Contraseña<input type="password" id="login-pass" required autocomplete="current-password"></label>
-      <button class="btn primario" type="submit">Entrar</button>
-      <button class="btn texto" type="button" id="btn-olvido">¿Has olvidado la contraseña?</button>
+      <button class="btn primario" type="button" id="btn-enlace">✉️ Entrar con un enlace a mi correo</button>
+      <p class="ayuda" style="margin:.5rem 0 1rem">Sin contraseña: te llega un correo, pulsas el enlace y ya estás dentro.</p>
+      <details class="con-pass">
+        <summary>Prefiero entrar con contraseña</summary>
+        <label style="margin-top:.6rem">Contraseña<input type="password" id="login-pass" autocomplete="current-password"></label>
+        <button class="btn" type="submit">Entrar</button>
+        <button class="btn texto" type="button" id="btn-olvido">¿Has olvidado la contraseña?</button>
+      </details>
       <p class="aviso" id="login-msg"></p>
     </form>
   </section>
