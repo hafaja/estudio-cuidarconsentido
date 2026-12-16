@@ -66,7 +66,7 @@ const ESCENARIOS_INICIALES = [
 
 let usuario = null, ajustes = null, personajes = [], temas = [], episodios = [], canciones = [], escenarios = [], baul = [];
 let filtroBaul = "Todos", piezaAbierta = null;
-const ICONOS_BAUL = { "Vehículos": "🚗", "Vestuario": "👗", "Objetos del hogar": "📻", "Música y baile": "🎶", "Álbum de fotos": "📷", "Juegos y oficios": "🪀" };
+const ICONOS_BAUL = { "Vehículos": "🚗", "Vestuario": "👗", "Objetos del hogar": "📻", "Música y baile": "🎶", "Álbum de fotos": "📷", "Juegos y oficios": "🪀", "Cocina de antes": "🍲" };
 let lunesActual = lunesDe(new Date());
 let episodioAbierto = null, personajeAbierto = null;
 

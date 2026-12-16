@@ -3,7 +3,7 @@
 const P = (categoria, nombre, origen, decada, evocacion, fortaleza, emocion, prompt_visual) =>
   ({ categoria, nombre, origen, decada, evocacion, fortaleza, emocion, prompt_visual });
 
-export const CATEGORIAS_BAUL = ["Vehículos", "Vestuario", "Objetos del hogar", "Música y baile", "Álbum de fotos", "Juegos y oficios"];
+export const CATEGORIAS_BAUL = ["Vehículos", "Vestuario", "Objetos del hogar", "Música y baile", "Álbum de fotos", "Juegos y oficios", "Cocina de antes"];
 
 export const BAUL_INICIAL = [
   // ---------- Vehículos ----------
