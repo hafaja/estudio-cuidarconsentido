@@ -209,9 +209,12 @@
           <label class="btn" style="margin:0;flex-direction:row;color:inherit">🖼 Añadir imágenes de escenas
             <input type="file" id="ep-subir-img" accept="image/png,image/jpeg,image/webp" multiple hidden>
           </label>
+          <button type="button" class="btn" id="ep-escenas-ia">✨ Crear escenas con IA</button>
+          <button type="button" class="btn" id="ep-animar">🗣 Animar momentos clave</button>
           <button type="button" class="btn primario" id="ep-montar">🎬 Montar vídeo</button>
         </div>
-        <p class="ayuda" style="margin:.5rem 0 0">Sube 3-5 imágenes en el orden de las escenas (créalas con los prompts de imagen). Si no subes ninguna, se usan las fotos de los personajes.</p>
+        <p class="ayuda" style="margin:.5rem 0 0">1) <b>Crear escenas con IA</b> hace 3-5 imágenes con los prompts del guion (o súbelas tú). 2) <b>Animar momentos clave</b> hace que los personajes hablen en las frases importantes (tarda unos minutos; puedes cerrar y volver). 3) <b>Montar vídeo</b> lo junta todo. Si no hay imágenes, se usan las fotos de los personajes.</p>
+        <p id="ep-clips-estado" class="ayuda" style="margin:.4rem 0 0" hidden></p>
         <div id="ep-imgs" class="miniaturas"></div>
         <div id="ep-mont-estado" class="mont-estado" hidden><div class="barra-prog"><span></span></div><small></small></div>
         <div id="ep-video" class="video-final" hidden></div>
