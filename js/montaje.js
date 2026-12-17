@@ -16,6 +16,17 @@ function cargarImagen(url) {
   });
 }
 
+function cargarVideo(url) {
+  return new Promise((ok, ko) => {
+    const v = document.createElement("video");
+    v.crossOrigin = "anonymous"; v.muted = true; v.playsInline = true; v.preload = "auto";
+    v.oncanplaythrough = () => ok(v);
+    v.onerror = () => ko(new Error("No se pudo cargar un clip animado"));
+    v.src = url; v.load();
+    setTimeout(() => (v.readyState >= 2 ? ok(v) : ko(new Error("Clip lento"))), 20000);
+  });
+}
+
 async function cargarAudio(ctx, url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error("No se pudo descargar un audio");
@@ -70,7 +81,7 @@ function elegirMime() {
 /**
  * @param {object} o
  *  o.imagenes: [url]              imágenes de las escenas, en orden
- *  o.lineas:   [{personaje, texto, url}]  audios de voz en orden
+ *  o.lineas:   [{personaje, texto, url, clip?}]  audios de voz en orden (clip = vídeo del personaje hablando)
  *  o.musica:   url | null
  *  o.titulo, o.leccion, o.reto, o.serie
  *  o.archivo:  boolean (blanco y negro con grano)
@@ -88,6 +99,9 @@ export async function montarVideo(o) {
   const buffers = [];
   for (const l of o.lineas) buffers.push(await cargarAudio(actx, l.url));
   const musica = o.musica ? await cargarAudio(actx, o.musica).catch(() => null) : null;
+
+  aviso(0, "Cargando clips animados…");
+  const clips = await Promise.all(o.lineas.map((l) => (l.clip ? cargarVideo(l.clip).catch(() => null) : null)));
 
   aviso(0, "Cargando imágenes…");
   const imagenes = [];
@@ -178,6 +192,28 @@ export async function montarVideo(o) {
     }
   }
 
+  // Clip del personaje hablando (si esa frase está animada). Devuelve true si se ha dibujado.
+  function dibujarClip(seg) {
+    const i = tramos.findIndex((x) => seg >= x.ini - 0.1 && seg <= x.fin + 0.2);
+    clips.forEach((v, k) => { if (v && k !== i && !v.paused) v.pause(); });
+    const v = i >= 0 ? clips[i] : null;
+    if (!v) return false;
+    const dentro = seg - tramos[i].ini;
+    if (v.paused && dentro < (v.duration || 99) - 0.1) {
+      try { v.currentTime = Math.max(0, dentro); } catch { /* */ }
+      v.play().catch(() => {});
+    }
+    if (v.readyState < 2) return false;
+    ctx.save();
+    if (o.archivo) ctx.filter = "grayscale(1) contrast(1.15)";
+    const s = Math.max(W / v.videoWidth, H / v.videoHeight);
+    const w = v.videoWidth * s, h = v.videoHeight * s;
+    ctx.globalAlpha = Math.min(1, (dentro + 0.1) / 0.25);
+    ctx.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
+    ctx.restore();
+    return true;
+  }
+
   function dibujarTitulo(seg) {
     if (seg > 3.2 || !o.titulo) return;
     const alfa = seg < 0.4 ? seg / 0.4 : seg > 2.7 ? Math.max(0, (3.2 - seg) / 0.5) : 1;
@@ -253,6 +289,7 @@ export async function montarVideo(o) {
       ctx.clearRect(0, 0, W, H);
       if (seg < finVoces + 0.6) {
         dibujarEscenas(Math.max(seg, 0));
+        dibujarClip(seg);
         dibujarTitulo(Math.max(seg, 0));
         dibujarSubtitulo(seg);
       }
@@ -264,6 +301,7 @@ export async function montarVideo(o) {
     requestAnimationFrame(cuadro);
   });
   grabadora.stop();
+  clips.forEach((v) => v && v.pause());
   await terminado;
   await actx.close();
   const tipo = mime.split(";")[0];

@@ -289,7 +289,7 @@ function abrirEpisodio(id, fecha) {
   $("#ep-audios").innerHTML = "";
   $("#ep-montaje").hidden = !episodioAbierto;
   $("#ep-video").hidden = true; $("#ep-video").innerHTML = ""; $("#ep-mont-estado").hidden = true;
-  if (episodioAbierto) { pintarAudios(episodioAbierto.id); pintarImagenes(episodioAbierto.id); }
+  if (episodioAbierto) { pintarAudios(episodioAbierto.id); pintarImagenes(episodioAbierto.id); revisarClips(episodioAbierto.id); }
   $("#dlg-episodio").showModal();
 }
 
@@ -508,6 +508,51 @@ $("#ep-imgs").addEventListener("click", async (e) => {
   pintarImagenes(episodioAbierto.id);
 });
 
+// ---------- escenas e interpretación con IA (fal.ai) ----------
+$("#ep-escenas-ia").addEventListener("click", async () => {
+  if (!episodioAbierto) return;
+  if (!($("#ep-prompts_imagen")?.value || episodioAbierto.prompts_imagen)) return toast("Este episodio no tiene prompts de imagen", true);
+  if (!confirm("Se crearán 3-5 imágenes de escenas con fal.ai (unos 0,04 $ cada una). ¿Seguimos?")) return;
+  const b = $("#ep-escenas-ia"); b.disabled = true; b.textContent = "Creando escenas… (hasta 1 min)";
+  try {
+    const r = await invocar("fal", { accion: "escenas", episodio_id: episodioAbierto.id });
+    toast(`${r.creadas} escenas creadas` + (r.fallos?.length ? ` (${r.fallos.length} fallaron)` : ""));
+    pintarImagenes(episodioAbierto.id);
+  } catch (err) { toast("Escenas: " + err.message, true); }
+  finally { b.disabled = false; b.textContent = "✨ Crear escenas con IA"; }
+});
+
+let vigilaClips = null;
+async function revisarClips(epId) {
+  clearTimeout(vigilaClips);
+  const caja = $("#ep-clips-estado");
+  const { data } = await sb.from("estudio_audios").select("clip_estado").eq("episodio_id", epId).not("clip_estado", "is", null);
+  if (!data?.length) { caja.hidden = true; return; }
+  let r = { listos: 0, pendientes: 0, errores: 0 };
+  if (data.some((x) => x.clip_estado === "pendiente")) {
+    try { r = await invocar("fal", { accion: "estado", episodio_id: epId }); } catch (err) { caja.textContent = "🗣 " + err.message; caja.hidden = false; return; }
+  } else {
+    r.listos = data.filter((x) => x.clip_estado === "listo").length;
+    r.errores = data.filter((x) => x.clip_estado === "error").length;
+  }
+  caja.hidden = false;
+  caja.textContent = r.pendientes
+    ? `🗣 Animando: ${r.listos} listos, ${r.pendientes} en proceso… (se actualiza solo; puedes cerrar y volver)`
+    : `🗣 Momentos animados: ${r.listos} listos` + (r.errores ? `, ${r.errores} con error` : "") + ". Se usarán al montar el vídeo.";
+  if (r.pendientes && episodioAbierto?.id === epId && $("#dlg-episodio").open) vigilaClips = setTimeout(() => revisarClips(epId), 20000);
+}
+$("#ep-animar").addEventListener("click", async () => {
+  if (!episodioAbierto) return;
+  if (!confirm("Los personajes hablarán en los momentos clave (unos 15 s en total, aprox. 1 € por episodio con fal.ai). Tarda unos minutos. ¿Seguimos?")) return;
+  const b = $("#ep-animar"); b.disabled = true; b.textContent = "Enviando…";
+  try {
+    const r = await invocar("fal", { accion: "animar", episodio_id: episodioAbierto.id });
+    toast(`${r.enviados} frases enviadas a animar (~${r.segundos_aprox} s)`);
+    revisarClips(episodioAbierto.id);
+  } catch (err) { toast("Animar: " + err.message, true); }
+  finally { b.disabled = false; b.textContent = "🗣 Animar momentos clave"; }
+});
+
 function sacarLeccion(ep) {
   const lineas = String(ep.guion ?? "").split(/\r?\n/).map((l) => l.replace(/^[^:]{1,30}:\s*/, "").replace(/\[[^\]]*\]/g, "").trim());
   const es = lineas.find((l) => /hoy aprendemos/i.test(l));
@@ -521,7 +566,10 @@ $("#ep-montar").addEventListener("click", async () => {
   const ep = episodioAbierto;
   const { data: audios } = await sb.from("estudio_audios").select("*").eq("episodio_id", ep.id).order("orden");
   if (!audios?.length) return toast("Primero pulsa «Generar voces»", true);
-  const lineas = await Promise.all(audios.map(async (a) => ({ personaje: a.personaje, texto: a.texto, url: await urlFirmada(a.archivo_path) })));
+  const lineas = await Promise.all(audios.map(async (a) => ({
+    personaje: a.personaje, texto: a.texto, url: await urlFirmada(a.archivo_path),
+    clip: a.clip_estado === "listo" && a.clip_path ? await urlFirmada(a.clip_path) : null,
+  })));
   const cancion = canciones.find((c) => c.id === ($("#ep-cancion").value || ep.cancion_id));
   const musica = cancion?.archivo_path ? await urlFirmada(cancion.archivo_path) : null;
   let imgs = imagenesEp.map((x) => x.url);
