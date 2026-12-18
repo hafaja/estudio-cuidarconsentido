@@ -159,3 +159,14 @@ main{padding:1.2rem;max-width:1400px;margin:0 auto}
 .video-final{margin-top:.8rem;display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap}
 .video-final video{width:220px;aspect-ratio:9/16;border-radius:14px;background:#000}
 .video-final .acc-video{display:flex;flex-direction:column;gap:.5rem}
+
+/* Sala de producción */
+.materiales{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:.6rem}
+.mat{position:relative;display:flex;flex-direction:column;gap:.25rem;border:1px solid var(--linea);border-radius:12px;padding:.35rem;background:#fff;text-align:left;font:inherit;cursor:default}
+.mat video,.mat img,.mat .audio-ico{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:8px;background:#0f2f28}
+.mat .audio-ico{display:grid;place-items:center;font-size:2rem;color:#fff}
+.mat small{font-size:.72rem;line-height:1.2;word-break:break-all}
+.mat .quitar{position:absolute;top:.4rem;right:.4rem;border:0;border-radius:50%;width:26px;height:26px;background:rgba(0,0,0,.55);color:#fff;cursor:pointer}
+.mat.sel{cursor:pointer}
+.mat.elegido{outline:3px solid var(--dorado,#DD9C44)}
+.mat .num{position:absolute;top:.4rem;left:.4rem;background:#20564A;color:#fff;border-radius:999px;min-width:26px;height:26px;display:grid;place-items:center;font-weight:800;font-size:.85rem}
