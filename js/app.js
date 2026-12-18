@@ -1,3 +1,4 @@
+import { iniciarProduccion } from "./produccion.js";
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 import { BAUL_INICIAL, CATEGORIAS_BAUL } from "./baul.js";
@@ -184,6 +185,8 @@ async function cargarTodo() {
   $("#nombre-serie").textContent = ajustes.serie;
   await cargarEpisodios();
   pintarAjustes(); pintarCanciones(); pintarEscenarios(); pintarBaul(); pintarInspira();
+  if (!sala) sala = iniciarProduccion({ sb, $, esc, toast, urlFirmada, usuario: () => usuario, canciones: () => canciones });
+  sala.cargar().catch((e) => console.warn("Producción", e));
   // Enlace compartido al abrir el Estudio: …/?url=https://…&nota=…
   const q = new URLSearchParams(location.search);
   if (q.get("url") || q.get("text")) {
@@ -198,6 +201,7 @@ async function cargarTodo() {
 
 // ---------- buzón de inspiración ----------
 let inspira = [];
+let sala = null;
 const ESTADOS_INS = { nuevo: "🆕 Nuevo", revisado: "👀 Revisado", baul: "🧳 En el Baúl", tema: "💡 Hecho tema", descartado: "🗑 Descartado" };
 function plataformaDe(u) {
   const h = (u || "").toLowerCase();
@@ -253,7 +257,7 @@ async function cargarEpisodios() {
 // ---------- navegación ----------
 $$(".pestana").forEach((b) => b.addEventListener("click", () => {
   $$(".pestana").forEach((x) => x.classList.toggle("activa", x === b));
-  ["calendario", "tablero", "banco", "ajustes"].forEach((v) => ($(`#panel-${v}`).hidden = v !== b.dataset.vista));
+  ["calendario", "tablero", "banco", "produccion", "ajustes"].forEach((v) => ($(`#panel-${v}`).hidden = v !== b.dataset.vista));
 }));
 $("#sem-ant").onclick = () => { lunesActual = sumar(lunesActual, -7); pintarSemana(); };
 $("#sem-sig").onclick = () => { lunesActual = sumar(lunesActual, 7); pintarSemana(); };
@@ -658,13 +662,34 @@ async function pintarCanciones() {
     const nombre = c.archivo_path?.split("/").pop() ?? "cancion.mp3";
     const [ver, bajar] = c.archivo_path ? await Promise.all([urlFirmada(c.archivo_path), urlFirmada(c.archivo_path, nombre)]) : ["", ""];
     return `<div class="item col"><div class="fila" style="margin:0;align-items:center">
-        <div class="txt"><b>${c.favorita ? '<span class="estrella">★</span> ' : ""}${esc(c.titulo)}</b><small>${esc(c.estilo ?? "")} · ${esc(c.animo ?? "")} · ${c.duracion_s ?? "?"} s</small></div>
+        <div class="txt"><b>${c.favorita ? '<span class="estrella">★</span> ' : ""}${esc(c.titulo)}</b><small>${c.origen ? "🎤 " + esc(c.origen) + " · " : "🤖 Eleven Music · "}${esc(c.estilo ?? "")}${c.animo ? " · " + esc(c.animo) : ""}${c.duracion_s ? " · " + c.duracion_s + " s" : ""}${c.licencia ? "<br>📄 " + esc(c.licencia) : ""}</small></div>
         <div class="acc"><button class="btn texto" data-fav="${c.id}">${c.favorita ? "Quitar ★" : "★"}</button>
         <a class="btn texto" href="${bajar}">Descargar</a><button class="btn texto peligro" data-borrar-cancion="${c.id}">✕</button></div></div>
         <audio controls preload="none" src="${ver}"></audio></div>`;
   }));
   caja.innerHTML = filas.join("");
 }
+$("#form-cancion-propia").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = $("#cp-archivo").files[0]; if (!f) return;
+  if (f.size > 50 * 1048576) return toast("El archivo pasa de 50 MB. Usa MP3.", true);
+  const b = $("#btn-cancion-propia"); b.disabled = true; b.textContent = "Subiendo…";
+  try {
+    const dur = await new Promise((ok) => { const a = new Audio(); a.preload = "metadata"; a.onloadedmetadata = () => ok(Math.round(a.duration) || null); a.onerror = () => ok(null); a.src = URL.createObjectURL(f); });
+    const limpio = f.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9.]+/g, "-");
+    const ruta = `${usuario.id}/canciones/propias/${Date.now()}-${limpio}`;
+    const { error: eS } = await sb.storage.from("estudio").upload(ruta, f, { contentType: f.type || "audio/mpeg" });
+    if (eS) throw eS;
+    const { data, error } = await sb.from("estudio_canciones").insert({
+      titulo: $("#cp-titulo").value.trim(), estilo: $("#cp-estilo").value.trim() || null,
+      origen: $("#cp-origen").value.trim(), licencia: $("#cp-licencia").value.trim() || null,
+      duracion_s: dur, archivo_path: ruta,
+    }).select().single();
+    if (error) throw error;
+    canciones.unshift(data); pintarCanciones(); e.target.reset(); toast("Canción subida al banco 🎵");
+  } catch (err) { toast("No se pudo subir: " + (err.message ?? err), true); }
+  finally { b.disabled = false; b.textContent = "Subir al banco"; }
+});
 $("#form-cancion").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!confirm("Se creará una canción original con Eleven Music (gasta créditos de ElevenLabs). ¿Seguimos?")) return;
