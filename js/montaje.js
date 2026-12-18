@@ -122,10 +122,17 @@ export async function montarVideo(o) {
   const destino = actx.createMediaStreamDestination();
   const flujo = canvas.captureStream(FPS);
   destino.stream.getAudioTracks().forEach((tr) => flujo.addTrack(tr));
+  // Dos grabaciones a la vez: alta calidad y versión ligera (para enviar o subir rápido)
   const grabadora = new MediaRecorder(flujo, { mimeType: mime, videoBitsPerSecond: 6_000_000, audioBitsPerSecond: 160_000 });
   const trozos = [];
   grabadora.ondataavailable = (e) => e.data.size && trozos.push(e.data);
   const terminado = new Promise((ok) => (grabadora.onstop = ok));
+  let ligera = null, trozosL = [], terminadoL = Promise.resolve();
+  try {
+    ligera = new MediaRecorder(flujo, { mimeType: mime, videoBitsPerSecond: 2_200_000, audioBitsPerSecond: 128_000 });
+    ligera.ondataavailable = (e) => e.data.size && trozosL.push(e.data);
+    terminadoL = new Promise((ok) => (ligera.onstop = ok));
+  } catch { ligera = null; }
 
   // ---- Programar audio ----
   const base = actx.currentTime + 0.3;
@@ -282,6 +289,7 @@ export async function montarVideo(o) {
   try { await document.fonts.load("800 64px Nunito"); } catch { /* */ }
 
   grabadora.start(250);
+  if (ligera) ligera.start(250);
   aviso(0, "Montando… mantén esta pestaña visible");
   await new Promise((ok) => {
     function cuadro() {
@@ -301,9 +309,60 @@ export async function montarVideo(o) {
     requestAnimationFrame(cuadro);
   });
   grabadora.stop();
+  if (ligera) ligera.stop();
   clips.forEach((v) => v && v.pause());
-  await terminado;
+  await Promise.all([terminado, terminadoL]);
   await actx.close();
   const tipo = mime.split(";")[0];
-  return { blob: new Blob(trozos, { type: tipo }), ext: tipo.includes("mp4") ? "mp4" : "webm", mime: tipo };
+
+  // Solo audio (MP3): se mezcla de nuevo sin tiempo real y se codifica en el navegador
+  aviso(1, "Preparando el MP3…");
+  let mp3 = null;
+  try { mp3 = await mezclarMp3(buffers, tramos, musica, finVoces, total); } catch (e) { console.warn("MP3", e); }
+
+  return {
+    blob: new Blob(trozos, { type: tipo }), ext: tipo.includes("mp4") ? "mp4" : "webm", mime: tipo,
+    ligero: trozosL.length ? new Blob(trozosL, { type: tipo }) : null,
+    mp3,
+  };
+}
+
+export const LAME_URL = "https://cdn.jsdelivr.net/npm/@breezystack/lamejs@1.2.7/+esm";
+
+async function mezclarMp3(buffers, tramos, musica, finVoces, total) {
+  const SR = 44100;
+  const off = new OfflineAudioContext(2, Math.ceil(SR * total), SR);
+  tramos.forEach((tr, i) => {
+    const src = off.createBufferSource();
+    src.buffer = buffers[i];
+    src.connect(off.destination);
+    src.start(tr.ini);
+  });
+  if (musica) {
+    const src = off.createBufferSource();
+    src.buffer = musica;
+    src.loop = musica.duration < total;
+    const g = off.createGain();
+    g.gain.setValueAtTime(0, 0);
+    g.gain.linearRampToValueAtTime(0.16, 1);
+    g.gain.setValueAtTime(0.16, finVoces - 0.3);
+    g.gain.linearRampToValueAtTime(0.4, finVoces + 0.5);
+    g.gain.setValueAtTime(0.4, total - 1.4);
+    g.gain.linearRampToValueAtTime(0, total);
+    src.connect(g).connect(off.destination);
+    src.start(0);
+  }
+  const mezcla = await off.startRendering();
+  const lame = await import(LAME_URL);
+  const enc = new lame.Mp3Encoder(2, SR, 128);
+  const aInt16 = (f) => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); o[i] = v < 0 ? v * 0x8000 : v * 0x7fff; } return o; };
+  const L = aInt16(mezcla.getChannelData(0)), R = aInt16(mezcla.getChannelData(1));
+  const partes = [];
+  for (let i = 0; i < L.length; i += 1152) {
+    const b = enc.encodeBuffer(L.subarray(i, i + 1152), R.subarray(i, i + 1152));
+    if (b.length) partes.push(new Uint8Array(b));
+  }
+  const fin = enc.flush();
+  if (fin.length) partes.push(new Uint8Array(fin));
+  return new Blob(partes, { type: "audio/mpeg" });
 }

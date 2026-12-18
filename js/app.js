@@ -161,15 +161,16 @@ async function entrar(user) {
 }
 
 async function cargarTodo() {
-  const [a, p, t, c, e, b] = await Promise.all([
+  const [a, p, t, c, e, b, ins] = await Promise.all([
     sb.from("estudio_ajustes").select("*").maybeSingle(),
     sb.from("estudio_personajes").select("*").order("created_at"),
     sb.from("estudio_temas").select("*").order("created_at"),
     sb.from("estudio_canciones").select("*").order("created_at", { ascending: false }),
     sb.from("estudio_escenarios").select("*").order("created_at"),
     sb.from("estudio_baul").select("*").order("created_at"),
+    sb.from("estudio_inspiracion").select("*").order("created_at", { ascending: false }).limit(200),
   ]);
-  canciones = c.data ?? []; escenarios = e.data ?? []; baul = b.data ?? [];
+  canciones = c.data ?? []; escenarios = e.data ?? []; baul = b.data ?? []; inspira = ins.data ?? [];
   if (!b.error && !baul.length) {
     baul = (await sb.from("estudio_baul").insert(BAUL_INICIAL).select()).data ?? [];
   }
@@ -182,8 +183,56 @@ async function cargarTodo() {
   if (!ajustes) await sembrar();
   $("#nombre-serie").textContent = ajustes.serie;
   await cargarEpisodios();
-  pintarAjustes(); pintarCanciones(); pintarEscenarios(); pintarBaul();
+  pintarAjustes(); pintarCanciones(); pintarEscenarios(); pintarBaul(); pintarInspira();
+  // Enlace compartido al abrir el Estudio: …/?url=https://…&nota=…
+  const q = new URLSearchParams(location.search);
+  if (q.get("url") || q.get("text")) {
+    const txt = q.get("url") || q.get("text");
+    $("#ins-url").value = (txt.match(/https?:\/\/\S+/) ?? [txt])[0];
+    $("#ins-nota").value = q.get("nota") ?? "";
+    document.querySelector('.pestana[data-vista="banco"]')?.click();
+    history.replaceState(null, "", location.pathname);
+    $("#ins-nota").focus();
+  }
 }
+
+// ---------- buzón de inspiración ----------
+let inspira = [];
+const ESTADOS_INS = { nuevo: "🆕 Nuevo", revisado: "👀 Revisado", baul: "🧳 En el Baúl", tema: "💡 Hecho tema", descartado: "🗑 Descartado" };
+function plataformaDe(u) {
+  const h = (u || "").toLowerCase();
+  return h.includes("tiktok") ? "TikTok" : h.includes("youtu") ? "YouTube" : h.includes("facebook") || h.includes("fb.") ? "Facebook" : h.includes("instagram") ? "Instagram" : "Web";
+}
+function pintarInspira() {
+  $("#lista-inspira").innerHTML = inspira.map((x) => `
+    <div class="item">
+      <div style="min-width:0;flex:1">
+        <b>${esc(x.plataforma ?? "")}</b> · <a href="${esc(x.url ?? "#")}" target="_blank" rel="noopener">${esc((x.url ?? "").replace(/^https?:\/\//, "").slice(0, 60))}</a>
+        ${x.nota ? `<div class="ayuda" style="margin:.2rem 0 0">${esc(x.nota)}</div>` : ""}
+        <small class="ayuda">${new Date(x.created_at).toLocaleDateString("es-ES")}</small>
+      </div>
+      <select data-estado-ins="${x.id}">${Object.entries(ESTADOS_INS).map(([k, v]) => `<option value="${k}" ${k === x.estado ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <button class="btn texto" data-borrar-ins="${x.id}" title="Borrar">✕</button>
+    </div>`).join("") || `<p class="ayuda">Todavía no hay nada en el buzón.</p>`;
+}
+$("#form-inspira").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const url = $("#ins-url").value.trim(), nota = $("#ins-nota").value.trim();
+  if (!url && !nota) return;
+  const { data, error } = await sb.from("estudio_inspiracion").insert({ url: url || null, nota: nota || null, plataforma: plataformaDe(url) }).select().single();
+  if (error) return toast("No se pudo guardar: " + error.message, true);
+  inspira.unshift(data); pintarInspira(); e.target.reset(); toast("Guardado en el buzón 📥");
+});
+$("#lista-inspira").addEventListener("change", async (e) => {
+  const s = e.target.closest("[data-estado-ins]"); if (!s) return;
+  await sb.from("estudio_inspiracion").update({ estado: s.value }).eq("id", s.dataset.estadoIns);
+  const x = inspira.find((i) => i.id === s.dataset.estadoIns); if (x) x.estado = s.value;
+});
+$("#lista-inspira").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-borrar-ins]"); if (!b || !confirm("¿Borrar este enlace del buzón?")) return;
+  await sb.from("estudio_inspiracion").delete().eq("id", b.dataset.borrarIns);
+  inspira = inspira.filter((i) => i.id !== b.dataset.borrarIns); pintarInspira();
+});
 
 // Primera vez: crea ajustes, personajes y temas de ejemplo
 async function sembrar() {
@@ -585,11 +634,15 @@ $("#ep-montar").addEventListener("click", async () => {
       alProgreso: (f, txt) => { caja.querySelector("span").style.width = Math.round(f * 100) + "%"; caja.querySelector("small").textContent = `${txt} ${Math.round(f * 100)}%`; },
     });
     const url = URL.createObjectURL(res.blob);
-    const nombre = (ep.titulo || "episodio").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/(^-|-$)/g, "").toLowerCase() + "." + res.ext;
+    const base = (ep.titulo || "episodio").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/(^-|-$)/g, "").toLowerCase();
+    const mb = (b) => (b.size / 1048576).toFixed(1) + " MB";
+    const ligero = res.ligero ? `<a class="btn" href="${URL.createObjectURL(res.ligero)}" download="${base}-ligero.${res.ext}">⬇ Versión ligera (${mb(res.ligero)})</a>` : "";
+    const mp3 = res.mp3 ? `<a class="btn" href="${URL.createObjectURL(res.mp3)}" download="${base}.mp3">🎧 Solo audio MP3 (${mb(res.mp3)})</a>` : "";
     $("#ep-video").innerHTML = `<video src="${url}" controls playsinline></video>
-      <div class="acc-video"><b>✅ Vídeo montado</b><small>${(res.blob.size / 1048576).toFixed(1)} MB · ${res.ext.toUpperCase()}</small>
-      <a class="btn primario" href="${url}" download="${nombre}">⬇ Descargar vídeo</a>
-      <small class="ayuda">Revísalo y, si te gusta, pásalo a «Vídeo listo».</small></div>`;
+      <div class="acc-video"><b>✅ Vídeo montado</b><small>Alta calidad · ${mb(res.blob)} · ${res.ext.toUpperCase()}</small>
+      <a class="btn primario" href="${url}" download="${base}.${res.ext}">⬇ Descargar vídeo (alta calidad)</a>
+      ${ligero}${mp3}
+      <small class="ayuda">Alta calidad para YouTube/TikTok; la ligera para WhatsApp o enviar; el MP3 para escuchar o radio. Revísalo y, si te gusta, pásalo a «Vídeo listo».</small></div>`;
     $("#ep-video").hidden = false; caja.hidden = true;
     toast("¡Vídeo montado!");
   } catch (err) { toast("Montaje: " + err.message, true); caja.hidden = true; }
