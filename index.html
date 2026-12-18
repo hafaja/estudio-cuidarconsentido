@@ -35,6 +35,7 @@
         <button class="pestana activa" data-vista="calendario">Calendario</button>
         <button class="pestana" data-vista="tablero">Tablero</button>
         <button class="pestana" data-vista="banco">Banco</button>
+        <button class="pestana" data-vista="produccion">🎬 Producción</button>
         <button class="pestana" data-vista="ajustes">Ajustes</button>
       </nav>
       <button class="btn texto" id="btn-salir">Salir</button>
@@ -120,7 +121,23 @@
               <input id="can-extra" placeholder="Detalle extra (opcional): p. ej. con marimba, final con sonrisa">
               <button class="btn primario" id="btn-cancion" style="margin-top:.6rem">Crear canción</button>
             </form>
-            <div id="lista-canciones" class="lista" style="margin-top:1rem"></div>
+            <details class="con-pass" style="margin-top:.8rem">
+            <summary>⬆ Subir canción propia (de un artista o productor)</summary>
+            <form id="form-cancion-propia" style="margin-top:.5rem">
+              <input type="file" id="cp-archivo" accept="audio/*" required>
+              <div class="fila" style="margin-top:.4rem">
+                <input id="cp-titulo" placeholder="Título" required>
+                <input id="cp-estilo" placeholder="Estilo (reguetón, afrobeat…)">
+              </div>
+              <div class="fila">
+                <input id="cp-origen" placeholder="Autor / productor (p. ej. amigo de Danny One)" required>
+                <input id="cp-licencia" placeholder="Permiso: para qué se puede usar">
+              </div>
+              <button class="btn" id="btn-cancion-propia">Subir al banco</button>
+              <p class="ayuda" style="margin:.4rem 0 0">Sube solo música con permiso del autor. Anota para qué se puede usar (solo vídeos de Danny, también CuidarConSentido…).</p>
+            </form>
+          </details>
+          <div id="lista-canciones" class="lista" style="margin-top:1rem"></div>
           </div>
 
           <div class="tarjeta">
@@ -141,6 +158,71 @@
       </section>
 
       <!-- Ajustes -->
+      <!-- Sala de producción -->
+      <section id="panel-produccion" class="panel" hidden>
+        <div class="cabecera">
+          <div class="nav-semana" style="flex-wrap:wrap;gap:.5rem">
+            <h2 style="margin:0">Sala de producción</h2>
+            <select id="pr-proyecto" title="Proyecto"></select>
+            <button class="btn texto" id="pr-editar">Editar</button>
+            <button class="btn" id="pr-nuevo">+ Proyecto</button>
+          </div>
+          <div class="acciones">
+            <button class="btn" id="pr-nueva-reel">+ Reel</button>
+            <button class="btn primario" id="pr-nueva-clip">+ Videoclip</button>
+          </div>
+        </div>
+        <p class="ayuda" style="margin:.2rem 0 0"><span id="pr-desc"></span> <span id="pr-permiso"></span></p>
+
+        <div class="rejilla-ajustes" style="margin-top:1rem">
+          <div class="tarjeta">
+            <h3>📁 Material del proyecto</h3>
+            <p class="ayuda">Vídeos (MP4), fotos y la canción (MP3 o el MP4 original). Hasta 50 MB por archivo. Graba en vertical, con buena luz.</p>
+            <label class="btn" style="flex-direction:row;color:inherit;margin:0">⬆ Subir vídeos, fotos o audio
+              <input type="file" id="pr-subir" accept="video/*,image/*,audio/*" multiple hidden>
+            </label>
+            <p id="pr-subiendo" class="ayuda" hidden></p>
+            <div id="pr-material" class="materiales" style="margin-top:.8rem"></div>
+          </div>
+          <div class="tarjeta">
+            <h3>🎞 Producciones</h3>
+            <p class="ayuda"><b>Videoclip</b>: canción completa + tus clips, cortados al ritmo, con la letra. <b>Reel</b>: un vídeo corto con tu material y una música del banco.</p>
+            <div id="pr-lista" class="lista"></div>
+          </div>
+        </div>
+
+        <div id="pr-editor" class="tarjeta" style="margin-top:1rem" hidden>
+          <div class="baul-cab"><h3 id="pr-ed-titulo">Nuevo videoclip</h3><button class="btn icono" id="pr-cerrar" aria-label="Cerrar">✕</button></div>
+          <div class="dlg-meta">
+            <label>Título<input id="pf-titulo" placeholder="p. ej. Byangora"></label>
+            <label>Artista<input id="pf-artista" placeholder="p. ej. Danny One"></label>
+            <label>Formato<select id="pf-formato"><option value="videoclip">Videoclip</option><option value="reel">Reel</option></select></label>
+            <label>Orientación<select id="pf-orient"><option value="vertical">Vertical 9:16 (TikTok, Reels, Shorts)</option><option value="horizontal">Horizontal 16:9 (YouTube)</option></select></label>
+          </div>
+          <div class="dlg-meta">
+            <label style="grid-column:span 2">Canción<select id="pf-audio"></select></label>
+            <label>Ritmo de cortes<select id="pf-ritmo"><option value="energico">Enérgico (reguetón, afrobeat)</option><option value="suave">Suave (balada)</option></select></label>
+            <label>Empieza en (s)<input type="number" id="pf-inicio" min="0" step="0.5" value="0"></label>
+            <label>Duración (s)<input type="number" id="pf-dur" min="5" step="1" placeholder="Toda"></label>
+          </div>
+          <label style="display:block;margin-top:.6rem">Letra con tiempos (opcional)
+            <textarea id="pf-letra" rows="5" placeholder="0:12 Ndagukunda cyane | Te quiero mucho&#10;0:16 Siguiente frase | Traducción"></textarea>
+          </label>
+          <p class="ayuda" style="margin:.2rem 0 .6rem">Una línea por frase: minuto:segundo, la letra y, si quieres, «|» y la traducción.</p>
+          <label style="display:block">Texto final (opcional)<input id="pf-cierre" placeholder="p. ej. Suscríbete a Danny One · Ya en YouTube"></label>
+          <h4 style="margin:1rem 0 .3rem">Planos</h4>
+          <p id="pf-cuenta" class="ayuda" style="margin:0 0 .5rem"></p>
+          <div id="pf-material" class="materiales"></div>
+          <div id="pr-progreso" class="mont-estado" hidden><div class="barra-prog"><span></span></div><small></small></div>
+          <div id="pr-resultado" class="video-final" hidden></div>
+          <footer class="dlg-pie">
+            <button type="button" class="btn peligro" id="pf-borrar">Borrar</button><span class="espacio"></span>
+            <button type="button" class="btn" id="pf-guardar">Guardar</button>
+            <button type="button" class="btn primario" id="pf-montar">🎬 Montar</button>
+          </footer>
+        </div>
+      </section>
+
       <section id="panel-ajustes" class="panel" hidden>
         <div class="rejilla-ajustes">
           <form id="form-ajustes" class="tarjeta">
