@@ -183,6 +183,22 @@
             </label>
             <p id="pr-subiendo" class="ayuda" hidden></p>
             <div id="pr-material" class="materiales" style="margin-top:.8rem"></div>
+            <details style="margin-top:1rem">
+              <summary><strong>✨ Crear imagen con IA</strong></summary>
+              <p class="ayuda">Imágenes nuestras (no copiadas). Se guardan en el material del proyecto.</p>
+              <select id="ia-estilo">
+                <option value="Black and white vintage photograph, 1960s Rwanda, soft film grain, natural light, cinematic, photorealistic.">Blanco y negro vintage (Ruanda años 60)</option>
+                <option value="Warm golden-hour photograph in Rwanda, green terraced hills, cinematic, photorealistic.">Colinas de Ruanda, luz dorada</option>
+                <option value="Vibrant Afrobeat music video still, colorful, cinematic lighting, photorealistic.">Videoclip Afrobeat colorido</option>
+                <option value="">Sin estilo (solo mi descripción)</option>
+              </select>
+              <textarea id="ia-prompt" rows="3" placeholder="Ej.: retrato de una joven ruandesa de perfil mirando las colinas, peinado tradicional, casa de adobe detrás"></textarea>
+              <div class="fila" style="gap:.5rem;align-items:center">
+                <select id="ia-formato"><option value="9:16">Vertical 9:16</option><option value="1:1">Cuadrada</option><option value="16:9">Horizontal</option></select>
+                <button type="button" class="btn" id="ia-crear">Crear imagen</button>
+              </div>
+              <p id="ia-estado" class="ayuda" hidden></p>
+            </details>
           </div>
           <div class="tarjeta">
             <h3>🎞 Producciones</h3>
