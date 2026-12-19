@@ -1,6 +1,7 @@
 // Sala de producción: proyectos (canal propio, artistas, clientes), material real
 // (vídeos, fotos, audio) y producciones (videoclip al ritmo de la música o reel libre).
 import { montarVideoclip } from "./montaje-clip.js";
+import { decodificar, aplicarEfecto, mezclar, aMp3 } from "./voz.js";
 
 export function iniciarProduccion(c) {
   const { sb, $, esc, toast, urlFirmada } = c;
@@ -30,7 +31,7 @@ export function iniciarProduccion(c) {
       sb.from("estudio_producciones").select("*").eq("proyecto_id", proyecto.id).order("created_at", { ascending: false }),
     ]);
     material = m.data ?? []; producciones = p.data ?? [];
-    await pintarMaterial(); pintarProducciones(); cerrarEditor();
+    await pintarMaterial(); pintarProducciones(); cerrarEditor(); pintarVoz();
   }
 
   // ---------- proyectos ----------
@@ -84,7 +85,7 @@ export function iniciarProduccion(c) {
       material.push(data); ok++;
     }
     estado.hidden = true;
-    if (ok) { toast(`${ok} archivo(s) subidos`); await pintarMaterial(); if (prodAbierta) await pintarSeleccion(); }
+    if (ok) { toast(`${ok} archivo(s) subidos`); await pintarMaterial(); pintarVoz(); if (prodAbierta) await pintarSeleccion(); }
   });
   async function pintarMaterial() {
     const caja = $("#pr-material");
@@ -105,7 +106,7 @@ export function iniciarProduccion(c) {
     if (!m || !confirm(`¿Borrar «${m.titulo}» del proyecto? No se puede deshacer.`)) return;
     await sb.storage.from("estudio").remove([m.archivo_path]);
     await sb.from("estudio_material").delete().eq("id", m.id);
-    material = material.filter((x) => x.id !== m.id); await pintarMaterial(); if (prodAbierta) await pintarSeleccion();
+    material = material.filter((x) => x.id !== m.id); await pintarMaterial(); pintarVoz(); if (prodAbierta) await pintarSeleccion();
   });
 
   // ---------- producciones ----------
@@ -225,6 +226,81 @@ export function iniciarProduccion(c) {
     } catch (err) { toast("No se pudo montar: " + err.message, true); }
     finally { b.disabled = false; caja.hidden = true; }
   });
+
+  // ---------- estudio de voz ----------
+  const sonoros = () => material.filter((m) => m.tipo === "audio" || m.tipo === "video");
+  const opcionesSonoras = (sel = "") => `<option value="">—</option>` + sonoros().map((m) => `<option value="${m.id}" ${m.id === sel ? "selected" : ""}>${m.tipo === "video" ? "🎥" : "🎵"} ${esc(m.titulo ?? "")}</option>`).join("");
+  function pintarVoz() {
+    const actual = $("#vz-pista").value;
+    $("#vz-pista").innerHTML = opcionesSonoras(actual);
+    const filas = [...$("#vz-mezcla").querySelectorAll(".pista")].map((f) => ({ id: f.querySelector("select").value, vol: f.querySelector("[data-vol]").value, desde: f.querySelector("[data-desde]").value }));
+    $("#vz-mezcla").innerHTML = [0, 1, 2, 3].map((i) => `<div class="pista fila" style="align-items:center;flex-wrap:wrap">
+      <select style="flex:2;min-width:160px">${opcionesSonoras(filas[i]?.id ?? "")}</select>
+      <label style="flex:1;min-width:120px;margin:0">Volumen <input type="range" data-vol min="0" max="1.5" step="0.05" value="${filas[i]?.vol ?? (i ? 0.7 : 1)}"></label>
+      <label style="flex:1;min-width:90px;margin:0">Empieza (s) <input type="number" data-desde min="0" step="0.05" value="${filas[i]?.desde ?? 0}"></label></div>`).join("");
+  }
+  const estadoVoz = (t) => { const e = $("#vz-estado"); e.hidden = !t; e.textContent = t || ""; };
+  async function guardarAudio(blob, titulo, notas) {
+    const ruta = `${c.usuario().id}/proyectos/${proyecto.id}/${Date.now()}-${titulo.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").slice(0, 50)}.mp3`;
+    const { error: eS } = await sb.storage.from("estudio").upload(ruta, blob, { contentType: "audio/mpeg" });
+    if (eS) throw eS;
+    const dur = await new Promise((ok) => { const a = new Audio(); a.preload = "metadata"; a.onloadedmetadata = () => ok(a.duration); a.onerror = () => ok(null); a.src = URL.createObjectURL(blob); });
+    const { data, error } = await sb.from("estudio_material").insert({ proyecto_id: proyecto.id, tipo: "audio", titulo, archivo_path: ruta, duracion_s: dur ? Math.round(dur * 10) / 10 : null, notas }).select().single();
+    if (error) throw error;
+    return nuevoMaterial(data);
+  }
+  async function nuevoMaterial(m) {
+    material.push(m); await pintarMaterial(); pintarVoz(); if (prodAbierta) await pintarSeleccion();
+    const p = $("#vz-preview"); p.src = await url(m.archivo_path); p.hidden = false;
+    toast(`Guardado: ${m.titulo}`);
+  }
+  const pistaElegida = () => { const m = material.find((x) => x.id === $("#vz-pista").value); if (!m) toast("Elige la pista de partida", true); return m; };
+  async function conBoton(b, fn) { b.disabled = true; try { await fn(); } catch (err) { toast(err.message ?? String(err), true); } finally { b.disabled = false; estadoVoz(""); } }
+
+  $("#vz-aplicar").addEventListener("click", (e) => conBoton(e.currentTarget, async () => {
+    const m = pistaElegida(); if (!m) return;
+    const ef = $("#vz-efecto"), nombre = ef.options[ef.selectedIndex].text.split(" (")[0];
+    estadoVoz("Leyendo el audio…");
+    const buf = await decodificar(await url(m.archivo_path));
+    estadoVoz(`Aplicando «${nombre}»…`);
+    const res = await aplicarEfecto(buf, ef.value);
+    estadoVoz("Preparando el MP3…");
+    await guardarAudio(await aMp3(res), `${nombre} · ${m.titulo}`.slice(0, 120), `Efecto ${ef.value} sobre «${m.titulo}»`);
+  }));
+  $("#vz-aislar").addEventListener("click", (e) => conBoton(e.currentTarget, async () => {
+    const m = pistaElegida(); if (!m) return;
+    if (!confirm("Se usará ElevenLabs (gasta créditos) para separar la voz de la música. ¿Seguimos?")) return;
+    estadoVoz("Separando la voz… (puede tardar 1-2 min)");
+    const r = await c.invocar("elevenlabs", { accion: "aislar", material_id: m.id });
+    await nuevoMaterial(r.material);
+  }));
+  let vocesCargadas = false;
+  $("#vz-voz").addEventListener("focus", async () => {
+    if (vocesCargadas) return; vocesCargadas = true;
+    try {
+      const r = await c.invocar("elevenlabs", { accion: "lista_voces" });
+      $("#vz-voz").innerHTML = `<option value="">Voz de destino…</option>` + r.voces.map((v) => `<option value="${esc(v.id)}">${esc(v.nombre)}${v.categoria ? " · " + esc(v.categoria) : ""}</option>`).join("");
+    } catch (err) { vocesCargadas = false; toast("No se pudieron cargar las voces: " + err.message, true); }
+  });
+  $("#vz-cambiar").addEventListener("click", (e) => conBoton(e.currentTarget, async () => {
+    const m = pistaElegida(); if (!m) return;
+    const sel = $("#vz-voz"); if (!sel.value) return toast("Elige la voz de destino", true);
+    if (!confirm("Se usará ElevenLabs (gasta créditos). Usa solo voces con permiso: la tuya, la del artista o voces de la biblioteca. ¿Seguimos?")) return;
+    estadoVoz("Cambiando la voz… (puede tardar 1-2 min)");
+    const r = await c.invocar("elevenlabs", { accion: "cambiar_voz", material_id: m.id, voice_id: sel.value, nombre_voz: sel.options[sel.selectedIndex].text.split(" · ")[0] });
+    await nuevoMaterial(r.material);
+  }));
+  $("#vz-mezclar").addEventListener("click", (e) => conBoton(e.currentTarget, async () => {
+    const filas = [...$("#vz-mezcla").querySelectorAll(".pista")].map((f) => ({ m: material.find((x) => x.id === f.querySelector("select").value), volumen: Number(f.querySelector("[data-vol]").value), desde: Number(f.querySelector("[data-desde]").value) || 0 })).filter((x) => x.m);
+    if (filas.length < 2) return toast("Elige al menos dos pistas", true);
+    estadoVoz("Leyendo las pistas…");
+    const pistas = [];
+    for (const f of filas) pistas.push({ buffer: await decodificar(await url(f.m.archivo_path)), volumen: f.volumen, desde: f.desde });
+    estadoVoz("Mezclando…");
+    const res = await mezclar(pistas);
+    estadoVoz("Preparando el MP3…");
+    await guardarAudio(await aMp3(res), `Mezcla · ${filas.map((f) => f.m.titulo).join(" + ")}`.slice(0, 120), "Mezcla de " + filas.length + " pistas");
+  }));
 
   return { cargar };
 }

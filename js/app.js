@@ -185,7 +185,7 @@ async function cargarTodo() {
   $("#nombre-serie").textContent = ajustes.serie;
   await cargarEpisodios();
   pintarAjustes(); pintarCanciones(); pintarEscenarios(); pintarBaul(); pintarInspira();
-  if (!sala) sala = iniciarProduccion({ sb, $, esc, toast, urlFirmada, usuario: () => usuario, canciones: () => canciones });
+  if (!sala) sala = iniciarProduccion({ sb, $, esc, toast, urlFirmada, invocar, usuario: () => usuario, canciones: () => canciones });
   sala.cargar().catch((e) => console.warn("Producción", e));
   // Enlace compartido al abrir el Estudio: …/?url=https://…&nota=…
   const q = new URLSearchParams(location.search);
