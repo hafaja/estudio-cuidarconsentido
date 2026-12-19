@@ -87,6 +87,20 @@ export function iniciarProduccion(c) {
     estado.hidden = true;
     if (ok) { toast(`${ok} archivo(s) subidos`); await pintarMaterial(); pintarVoz(); if (prodAbierta) await pintarSeleccion(); }
   });
+  $("#ia-crear").addEventListener("click", async () => {
+    if (!proyecto) return toast("Elige un proyecto primero", true);
+    const desc = $("#ia-prompt").value.trim();
+    if (!desc) return toast("Describe la imagen", true);
+    const btn = $("#ia-crear"), est = $("#ia-estado");
+    btn.disabled = true; est.hidden = false; est.textContent = "Creando imagen… (unos 20 s)";
+    try {
+      const r = await c.invocar("fal", { accion: "imagen", proyecto_id: proyecto.id, prompt: desc + " " + $("#ia-estilo").value, formato: $("#ia-formato").value });
+      if (r?.error) throw new Error(r.error);
+      material.push(r.material); await pintarMaterial();
+      toast("Imagen creada y guardada en el material ✨");
+    } catch (e) { toast("No se pudo crear: " + e.message, true); }
+    btn.disabled = false; est.hidden = true;
+  });
   async function pintarMaterial() {
     const caja = $("#pr-material");
     if (!material.length) { caja.innerHTML = `<p class="ayuda">Aún no hay material. Sube vídeos, fotos o la canción.</p>`; return; }
@@ -96,6 +110,7 @@ export function iniciarProduccion(c) {
         : m.tipo === "imagen" ? `<img src="${u}" alt="" loading="lazy">` : `<div class="audio-ico">🎵</div>`;
       return `<div class="mat" title="${esc(m.titulo ?? "")}">${vista}
         <small>${m.tipo === "video" ? "🎥" : m.tipo === "imagen" ? "📷" : "🎵"} ${esc((m.titulo ?? "").slice(0, 22))}${m.duracion_s ? " · " + Math.round(m.duracion_s) + " s" : ""}</small>
+        <a href="${u}" download target="_blank" rel="noopener" style="font-size:.75rem">⬇ Descargar</a>
         <button type="button" class="quitar" data-borrar-mat="${m.id}" aria-label="Borrar">✕</button></div>`;
     }));
     caja.innerHTML = html.join("");
