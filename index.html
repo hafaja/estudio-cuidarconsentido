@@ -191,6 +191,36 @@
           </div>
         </div>
 
+        <div class="tarjeta" style="margin-top:1rem">
+          <h3>🎚 Estudio de voz</h3>
+          <p class="ayuda">Trabaja la voz como en un estudio: separa la voz de la música, crea coros con su propia voz (doblaje), cambia la voz a otra o mezcla varias pistas. El resultado se guarda como nuevo audio del proyecto.</p>
+          <label>Pista de partida<select id="vz-pista"></select></label>
+          <div class="fila" style="margin-top:.5rem;flex-wrap:wrap">
+            <select id="vz-efecto" style="flex:1;min-width:180px">
+              <option value="doblar">Doblaje (su voz ×2, más llena)</option>
+              <option value="coro">Coro (varias voces suyas a la vez)</option>
+              <option value="eco">Eco</option>
+              <option value="reverb">Reverberación (sala, iglesia)</option>
+              <option value="radio">Voz de radio / teléfono</option>
+            </select>
+            <button class="btn" id="vz-aplicar">✨ Aplicar efecto (gratis)</button>
+          </div>
+          <div class="fila" style="flex-wrap:wrap">
+            <button class="btn" id="vz-aislar">🎤 Separar voz de la música (IA)</button>
+          </div>
+          <div class="fila" style="flex-wrap:wrap">
+            <select id="vz-voz" style="flex:1;min-width:180px"><option value="">Voz de destino…</option></select>
+            <button class="btn" id="vz-cambiar">🔁 Cambiar a otra voz (IA)</button>
+          </div>
+          <details class="con-pass" style="margin-top:.6rem">
+            <summary>🎛 Mezclar varias pistas</summary>
+            <div id="vz-mezcla" style="margin-top:.5rem"></div>
+            <button class="btn" id="vz-mezclar" style="margin-top:.4rem">Mezclar y guardar</button>
+          </details>
+          <p id="vz-estado" class="ayuda" hidden></p>
+          <audio id="vz-preview" controls hidden style="width:100%;margin-top:.5rem"></audio>
+        </div>
+
         <div id="pr-editor" class="tarjeta" style="margin-top:1rem" hidden>
           <div class="baul-cab"><h3 id="pr-ed-titulo">Nuevo videoclip</h3><button class="btn icono" id="pr-cerrar" aria-label="Cerrar">✕</button></div>
           <div class="dlg-meta">
