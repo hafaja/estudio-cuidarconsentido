@@ -6,6 +6,7 @@ import { decodificar, aplicarEfecto, mezclar, aMp3 } from "./voz.js";
 export function iniciarProduccion(c) {
   const { sb, $, esc, toast, urlFirmada } = c;
   let proyectos = [], material = [], producciones = [], proyecto = null, prodAbierta = null, seleccion = [];
+  let procesos = [], vigia = null;   // vídeos que la IA está procesando (nitidez / quitar fondo)
   const urls = new Map();
   const url = async (ruta) => { if (!urls.has(ruta)) urls.set(ruta, await urlFirmada(ruta)); return urls.get(ruta); };
   const TIPOS = { canal: "📺 Canal propio", artista: "🎤 Artista", cliente: "💼 Cliente" };
@@ -30,7 +31,10 @@ export function iniciarProduccion(c) {
       sb.from("estudio_material").select("*").eq("proyecto_id", proyecto.id).order("created_at"),
       sb.from("estudio_producciones").select("*").eq("proyecto_id", proyecto.id).order("created_at", { ascending: false }),
     ]);
-    material = m.data ?? []; producciones = p.data ?? [];
+    const todo = m.data ?? [];
+    material = todo.filter((x) => !x.estado && x.archivo_path); procesos = todo.filter((x) => x.estado);
+    producciones = p.data ?? [];
+    if (procesos.some((x) => x.estado === "pendiente")) vigilar();
     await pintarMaterial(); pintarProducciones(); cerrarEditor(); pintarVoz();
   }
 
@@ -103,7 +107,11 @@ export function iniciarProduccion(c) {
   });
   async function pintarMaterial() {
     const caja = $("#pr-material");
-    if (!material.length) { caja.innerHTML = `<p class="ayuda">Aún no hay material. Sube vídeos, fotos o la canción.</p>`; return; }
+    const enCurso = procesos.map((m) => `<div class="mat" title="${esc(m.notas ?? "")}"><div class="audio-ico">${m.estado === "error" ? "⚠️" : "⏳"}</div>
+        <small>${esc((m.titulo ?? "").slice(0, 22))}</small>
+        <small class="ayuda">${m.estado === "error" ? "No salió: " + esc((m.notas ?? "").slice(0, 60)) : "La IA lo está procesando…"}</small>
+        <button type="button" class="quitar" data-borrar-proc="${m.id}" aria-label="Quitar">✕</button></div>`).join("");
+    if (!material.length && !procesos.length) { caja.innerHTML = `<p class="ayuda">Aún no hay material. Sube vídeos, fotos o la canción.</p>`; return; }
     const html = await Promise.all(material.map(async (m) => {
       const u = await url(m.archivo_path);
       const vista = m.tipo === "video" ? `<video src="${u}#t=0.5" muted preload="metadata" playsinline></video>`
@@ -111,11 +119,41 @@ export function iniciarProduccion(c) {
       return `<div class="mat" title="${esc(m.titulo ?? "")}">${vista}
         <small>${m.tipo === "video" ? "🎥" : m.tipo === "imagen" ? "📷" : "🎵"} ${esc((m.titulo ?? "").slice(0, 22))}${m.duracion_s ? " · " + Math.round(m.duracion_s) + " s" : ""}</small>
         <a href="${u}" download target="_blank" rel="noopener" style="font-size:.75rem">⬇ Descargar</a>
+        ${m.tipo === "video" ? `<span style="display:flex;gap:.3rem;flex-wrap:wrap"><button type="button" class="btn texto" style="font-size:.72rem;padding:.15rem .35rem" data-ia="mejorar_video" data-mat="${m.id}">✨ Nitidez</button><button type="button" class="btn texto" style="font-size:.72rem;padding:.15rem .35rem" data-ia="quitar_fondo" data-mat="${m.id}">✂️ Quitar fondo</button></span>` : ""}
         <button type="button" class="quitar" data-borrar-mat="${m.id}" aria-label="Borrar">✕</button></div>`;
     }));
-    caja.innerHTML = html.join("");
+    caja.innerHTML = html.join("") + enCurso;
+  }
+  async function vigilar() {
+    if (vigia) return;
+    vigia = setInterval(async () => {
+      if (!proyecto || !procesos.some((x) => x.estado === "pendiente")) { clearInterval(vigia); vigia = null; return; }
+      try {
+        const r = await c.invocar("fal", { accion: "revisar_material", proyecto_id: proyecto.id });
+        if (r?.listos) { toast(`✅ ${r.listos} vídeo(s) listo(s) en el material`); }
+        if (r?.listos || r?.pendientes === 0) { const keep = vigia; vigia = null; clearInterval(keep); await cargarProyecto(); }
+      } catch (e) { console.warn(e); }
+    }, 25000);
   }
   $("#pr-material").addEventListener("click", async (e) => {
+    const ia = e.target.closest("[data-ia]");
+    if (ia) {
+      const m = material.find((x) => x.id === ia.dataset.mat); if (!m) return;
+      const nit = ia.dataset.ia === "mejorar_video";
+      const aviso = nit ? "Mejorar la nitidez de este vídeo con Real-ESRGAN (fal.ai). Cuesta unos céntimos y tarda unos minutos. ¿Seguimos?"
+        : "Recortar a la persona de este vídeo sobre fondo verde (para poner otro fondo en CapCut o aquí). Cuesta unos céntimos y tarda unos minutos. ¿Seguimos?";
+      if (!confirm(aviso)) return;
+      ia.disabled = true;
+      try {
+        const r = await c.invocar("fal", { accion: ia.dataset.ia, material_id: m.id });
+        if (r?.error) throw new Error(r.error);
+        procesos.push(r.material); await pintarMaterial(); vigilar();
+        toast("Enviado. Te aviso cuando esté listo (puedes seguir trabajando).");
+      } catch (err) { toast("No se pudo: " + err.message, true); ia.disabled = false; }
+      return;
+    }
+    const bp = e.target.closest("[data-borrar-proc]");
+    if (bp) { await sb.from("estudio_material").delete().eq("id", bp.dataset.borrarProc); procesos = procesos.filter((x) => x.id !== bp.dataset.borrarProc); await pintarMaterial(); return; }
     const b = e.target.closest("[data-borrar-mat]"); if (!b) return;
     const m = material.find((x) => x.id === b.dataset.borrarMat);
     if (!m || !confirm(`¿Borrar «${m.titulo}» del proyecto? No se puede deshacer.`)) return;
