@@ -91,6 +91,17 @@ export function iniciarProduccion(c) {
     estado.hidden = true;
     if (ok) { toast(`${ok} archivo(s) subidos`); await pintarMaterial(); pintarVoz(); if (prodAbierta) await pintarSeleccion(); }
   });
+  // CapCut: en Android abre la app (o Google Play si no está); en el ordenador, el editor web
+  (() => {
+    const a = $("#pr-capcut"); if (!a) return;
+    if (/Android/i.test(navigator.userAgent)) {
+      a.href = "intent://#Intent;package=com.lemon.lvoverseas;S.browser_fallback_url=" +
+        encodeURIComponent("https://play.google.com/store/apps/details?id=com.lemon.lvoverseas") + ";end";
+      a.removeAttribute("target");
+    } else if (/iPhone|iPad/i.test(navigator.userAgent)) {
+      a.href = "https://apps.apple.com/app/capcut-video-editor/id1500855883";
+    }
+  })();
   $("#ia-crear").addEventListener("click", async () => {
     if (!proyecto) return toast("Elige un proyecto primero", true);
     const desc = $("#ia-prompt").value.trim();
