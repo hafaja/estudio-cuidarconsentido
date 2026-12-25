@@ -172,6 +172,12 @@ async function cargarTodo() {
     sb.from("estudio_inspiracion").select("*").order("created_at", { ascending: false }).limit(200),
   ]);
   canciones = c.data ?? []; escenarios = e.data ?? []; baul = b.data ?? []; inspira = ins.data ?? [];
+  // series con trama (selector junto a «Generar semana»)
+  sb.from("estudio_series").select("id, nombre").eq("activo", true).order("created_at").then((r) => {
+    const sel = $("#gen-serie"); if (!sel) return;
+    (r.data ?? []).forEach((s) => { if (![...sel.options].some((o) => o.value === s.id)) sel.add(new Option("Serie: " + s.nombre, s.id)); });
+    sel.onchange = () => { $("#gen-formato").hidden = !!sel.value; };
+  });
   if (!b.error && !baul.length) {
     baul = (await sb.from("estudio_baul").insert(BAUL_INICIAL).select()).data ?? [];
   }
@@ -432,10 +438,12 @@ $("#btn-nuevo").addEventListener("click", () => abrirEpisodio(null, iso(lunesAct
 // ---------- generar con IA ----------
 $("#btn-generar").addEventListener("click", async () => {
   const n = ajustes?.episodios_por_semana ?? 3;
-  if (!confirm(`La IA preparará ${n} episodios para la semana que viene (se usa tu clave de la API de Claude). ¿Seguimos?`)) return;
+  const nomSerie = $("#gen-serie").selectedOptions[0]?.textContent.replace(/^Serie:\s*/, "") ?? "";
+  if (!confirm(`La IA preparará ${n} ${$("#gen-serie").value ? "capítulos nuevos de «" + nomSerie + "» (sigue la historia)" : "episodios"} para la semana que viene (se usa tu clave de la API de Claude). ¿Seguimos?`)) return;
   const b = $("#btn-generar"); b.disabled = true; b.textContent = "Generando… (hasta 1-2 min)";
   try {
-    const { data, error } = await sb.functions.invoke("generar-episodios", { body: { cantidad: n, formato: $("#gen-formato").value } });
+    const serieId = $("#gen-serie").value || undefined;
+    const { data, error } = await sb.functions.invoke("generar-episodios", { body: { cantidad: n, formato: $("#gen-formato").value, serie_id: serieId } });
     if (error) {
       let detalle = error.message;
       try { detalle = (await error.context.json()).error ?? detalle; } catch { /* */ }
