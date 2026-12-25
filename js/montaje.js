@@ -66,6 +66,38 @@ function dibujarCubriendo(ctx, im, progreso, par) {
   ctx.drawImage(im, (W - w) / 2 + despX, (H - h) / 2, w, h);
 }
 
+// Videollamada: un móvil en el centro con quien habla dentro (para los personajes que están lejos)
+const TEL = { x: W * 0.17, y: H * 0.14, w: W * 0.66, h: H * 0.70, r: 70 };
+const PANT = { x: TEL.x + 26, y: TEL.y + 26, w: TEL.w - 52, h: TEL.h - 52, r: 52 };
+function caminoRedondo(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function dibujarEnPantalla(ctx, fuente, fw, fh) {
+  ctx.save(); caminoRedondo(ctx, PANT.x, PANT.y, PANT.w, PANT.h, PANT.r); ctx.clip();
+  const s = Math.max(PANT.w / fw, PANT.h / fh), w = fw * s, h = fh * s;
+  ctx.drawImage(fuente, PANT.x + (PANT.w - w) / 2, PANT.y + (PANT.h - h) * 0.3, w, h);
+  ctx.restore();
+}
+function marcoTelefono(ctx, nombre, seg) {
+  ctx.save();
+  // cuerpo del móvil
+  ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 60; ctx.shadowOffsetY = 20;
+  caminoRedondo(ctx, TEL.x, TEL.y, TEL.w, TEL.h, TEL.r); ctx.fillStyle = "#111"; ctx.fill();
+  ctx.restore();
+}
+function rotuloLlamada(ctx, nombre, seg) {
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,0.45)"; caminoRedondo(ctx, PANT.x + 30, PANT.y + 40, PANT.w - 60, 96, 48); ctx.fill();
+  ctx.fillStyle = "#3ddc84"; ctx.beginPath(); ctx.arc(PANT.x + 86, PANT.y + 88, 14, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = "800 40px Nunito, Arial, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+  const mm = Math.floor(seg / 60), ss = String(Math.floor(seg % 60)).padStart(2, "0");
+  ctx.fillText(`${nombre} · ${mm}:${ss}`, PANT.x + 120, PANT.y + 90);
+  // botón de colgar
+  ctx.fillStyle = "#e5484d"; ctx.beginPath(); ctx.arc(TEL.x + TEL.w / 2, PANT.y + PANT.h - 80, 44, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
 function elegirMime() {
   const opciones = [
     "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
@@ -180,7 +212,22 @@ export async function montarVideo(o) {
     gctx.putImageData(d, 0, 0);
   }
 
+  const enLlamada = (p) => (o.llamada ?? []).some((n) => norm(p).includes(n) || n.includes(norm(p)));
+  const fondoLlamada = () => retratoDe(o.receptor ?? "") ?? imagenes[0] ?? null;
   function dibujarEscenas(seg) {
+    const trL = tramos.find((x) => seg >= x.ini - 0.1 && seg <= x.fin + 0.3);
+    if (trL && enLlamada(trL.personaje)) {
+      const bg = fondoLlamada();
+      ctx.save();
+      if (bg) { ctx.filter = "blur(14px) brightness(0.8)"; dibujarCubriendo(ctx, bg, 0.5, true); ctx.filter = "none"; }
+      else { ctx.fillStyle = "#1f4d42"; ctx.fillRect(0, 0, W, H); }
+      ctx.restore();
+      marcoTelefono(ctx);
+      const img = retratoDe(trL.personaje);
+      if (img) dibujarEnPantalla(ctx, img, img.width, img.height);
+      rotuloLlamada(ctx, trL.personaje.replace(/^mama\s+/i, "Mama "), seg - trL.ini + 7);
+      return;
+    }
     if (o.porPersonaje && Object.keys(retratos).length) {
       // tramo que suena (o el último que sonó) -> retrato de ese personaje
       let tr = tramos.find((x) => seg >= x.ini - 0.1 && seg <= x.fin + 0.3);
@@ -234,8 +281,15 @@ export async function montarVideo(o) {
     if (v.paused && dentro < (v.duration || 99) - 0.1) {
       try { v.currentTime = Math.max(0, dentro); } catch { /* */ }
       v.play().catch(() => {});
+    } else if (!v.paused && Math.abs(v.currentTime - dentro) > 0.12 && dentro < (v.duration || 99) - 0.2) {
+      try { v.currentTime = Math.max(0, dentro); } catch { /* */ }   // la boca siempre a la par de la voz
     }
     if (v.readyState < 2) return false;
+    if (enLlamada(tramos[i].personaje)) {   // habla por videollamada: el clip va dentro del móvil
+      dibujarEnPantalla(ctx, v, v.videoWidth, v.videoHeight);
+      rotuloLlamada(ctx, tramos[i].personaje.replace(/^mama\s+/i, "Mama "), dentro + 7);
+      return true;
+    }
     ctx.save();
     if (o.archivo) ctx.filter = "grayscale(1) contrast(1.15)";
     const s = Math.max(W / v.videoWidth, H / v.videoHeight);
@@ -302,9 +356,14 @@ export async function montarVideo(o) {
     if (o.reto) {
       y += 30;
       ctx.fillStyle = DORADO; ctx.font = "800 46px Nunito, Arial, sans-serif";
-      ctx.fillText("✨ RETO", W / 2, y); y += 70;
+      ctx.fillText(o.retoTitulo || "✨ RETO", W / 2, y); y += 70;
       ctx.fillStyle = CREMA; ctx.font = "700 52px Nunito, Arial, sans-serif";
       for (const l of partirLineas(ctx, o.reto, W - 200)) { ctx.fillText(l, W / 2, y); y += 66; }
+    }
+    if (o.continuara) {   // serie con trama: gancho al siguiente capítulo
+      y += 60;
+      ctx.fillStyle = "#ffffff"; ctx.font = "italic 800 50px Nunito, Arial, sans-serif";
+      for (const l of partirLineas(ctx, o.continuara, W - 180)) { ctx.fillText(l, W / 2, Math.min(y, H - 420)); y += 64; }
     }
     ctx.fillStyle = DORADO; ctx.font = "800 54px Nunito, Arial, sans-serif";
     ctx.fillText("CuidarConSentido", W / 2, H - 260);

@@ -161,6 +161,7 @@ async function entrar(user) {
   await cargarTodo();
 }
 
+let seriesLista = [];
 async function cargarTodo() {
   const [a, p, t, c, e, b, ins] = await Promise.all([
     sb.from("estudio_ajustes").select("*").maybeSingle(),
@@ -174,6 +175,7 @@ async function cargarTodo() {
   canciones = c.data ?? []; escenarios = e.data ?? []; baul = b.data ?? []; inspira = ins.data ?? [];
   // series con trama (selector junto a «Generar semana»)
   sb.from("estudio_series").select("id, nombre").eq("activo", true).order("created_at").then((r) => {
+    seriesLista = r.data ?? [];
     const sel = $("#gen-serie"); if (!sel) return;
     (r.data ?? []).forEach((s) => { if (![...sel.options].some((o) => o.value === s.id)) sel.add(new Option("Serie: " + s.nombre, s.id)); });
     sel.onchange = () => { $("#gen-formato").hidden = !!sel.value; };
@@ -646,7 +648,16 @@ $("#ep-montar").addEventListener("click", async () => {
   try {
     const res = await montarVideo({
       imagenes: imgs, lineas, musica, retratos, porPersonaje,
-      titulo: ep.titulo, leccion: sacarLeccion(ep), reto: ep.reto, serie: ajustes?.serie,
+      titulo: ep.titulo, leccion: sacarLeccion(ep), reto: ep.reto,
+      serie: seriesLista.find((s) => s.id === ep.serie_id)?.nombre ?? ajustes?.serie,
+      retoTitulo: ep.serie_id ? "💬 TE PREGUNTAMOS" : "✨ RETO",
+      // en la serie de las amigas, Mama Uwase habla por videollamada desde Kigali (hasta que viaja, cap. 18) y Keza sostiene el móvil
+      llamada: ep.serie_id && (ep.capitulo ?? 0) < 18 ? ["mama uwase", "uwase"] : [],
+      receptor: "Keza",
+      continuara: ep.serie_id ? (() => {
+        const sig = temas.find((t) => t.serie_id === ep.serie_id && t.orden === (ep.capitulo ?? 0) + 1);
+        return sig ? "Continuará… Próximo capítulo: «" + String(sig.titulo).replace(/^Cap\.\s*\d+\s*·\s*/, "") + "»" : "Continuará…";
+      })() : null,
       archivo: (ep.formato ?? $("#ep-formato").value) === "archivo",
       alProgreso: (f, txt) => { caja.querySelector("span").style.width = Math.round(f * 100) + "%"; caja.querySelector("small").textContent = `${txt} ${Math.round(f * 100)}%`; },
     });
