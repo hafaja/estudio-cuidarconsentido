@@ -185,7 +185,9 @@ export async function montarVideo(o) {
       // tramo que suena (o el último que sonó) -> retrato de ese personaje
       let tr = tramos.find((x) => seg >= x.ini - 0.1 && seg <= x.fin + 0.3);
       if (!tr) tr = [...tramos].reverse().find((x) => x.ini <= seg) ?? tramos[0];
-      const img = tr && retratoDe(tr.personaje);
+      const idx = tr ? tramos.indexOf(tr) : 0;
+      // mezcla: frases pares -> retrato de quien habla; impares -> una escena distinta (si las hay)
+      const img = tr && (imagenes.length && idx % 2 === 1 ? imagenes[((idx - 1) / 2) % imagenes.length] : retratoDe(tr.personaje));
       if (img) {
         ctx.save();
         if (o.archivo) ctx.filter = "grayscale(1) contrast(1.15)";

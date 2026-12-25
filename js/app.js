@@ -628,10 +628,10 @@ $("#ep-montar").addEventListener("click", async () => {
   const cancion = canciones.find((c) => c.id === ($("#ep-cancion").value || ep.cancion_id));
   const musica = cancion?.archivo_path ? await urlFirmada(cancion.archivo_path) : null;
   let imgs = imagenesEp.map((x) => x.url);
-  const porPersonaje = !imgs.length;
+  const porPersonaje = true;   // siempre: retrato de quien habla, alternando con las escenas del episodio
   const norm_ = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const retratos = Object.fromEntries(personajes.filter((p) => p.activo && p.imagen_ref_url).map((p) => [norm_(p.nombre), p.imagen_ref_url]));
-  if (!imgs.length) imgs = personajes.filter((p) => p.activo && p.imagen_ref_url && p.nombre !== "Narrador").map((p) => p.imagen_ref_url);
+  // (sin escenas propias se usan solo los retratos)
 
   const b = $("#ep-montar"); b.disabled = true;
   const caja = $("#ep-mont-estado"); caja.hidden = false; $("#ep-video").hidden = true;
