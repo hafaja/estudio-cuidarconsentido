@@ -114,6 +114,15 @@ export async function montarVideo(o) {
   const finVoces = t;
   const total = finVoces + CIERRE;
   const durEscena = finVoces / Math.max(imagenes.length, 1);
+  // Si no hay escenas propias, se muestra SIEMPRE el retrato de quien habla (antes rotaban y salía el personaje equivocado)
+  const retratos = {};
+  for (const [nombre, u] of Object.entries(o.retratos ?? {})) { try { retratos[nombre] = await cargarImagen(u); } catch { /* */ } }
+  const norm = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  function retratoDe(personaje) {
+    const n = norm(personaje); if (retratos[n]) return retratos[n];
+    const ult = n.split(" ").pop(); const k = Object.keys(retratos).find((x) => x.split(" ").pop() === ult);
+    return k ? retratos[k] : null;
+  }
 
   // ---- Lienzo y grabación ----
   const canvas = document.createElement("canvas");
@@ -172,6 +181,20 @@ export async function montarVideo(o) {
   }
 
   function dibujarEscenas(seg) {
+    if (o.porPersonaje && Object.keys(retratos).length) {
+      // tramo que suena (o el último que sonó) -> retrato de ese personaje
+      let tr = tramos.find((x) => seg >= x.ini - 0.1 && seg <= x.fin + 0.3);
+      if (!tr) tr = [...tramos].reverse().find((x) => x.ini <= seg) ?? tramos[0];
+      const img = tr && retratoDe(tr.personaje);
+      if (img) {
+        ctx.save();
+        if (o.archivo) ctx.filter = "grayscale(1) contrast(1.15)";
+        const p = Math.min(Math.max((seg - tr.ini) / Math.max(tr.fin - tr.ini, 1), 0), 1);
+        dibujarCubriendo(ctx, img, p, tramos.indexOf(tr) % 2 === 0);
+        ctx.restore();
+        return;
+      }
+    }
     if (!imagenes.length) {
       const grad = ctx.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, VERDE); grad.addColorStop(1, "#0f2f28");

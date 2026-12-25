@@ -607,9 +607,11 @@ $("#ep-animar").addEventListener("click", async () => {
 });
 
 function sacarLeccion(ep) {
-  const lineas = String(ep.guion ?? "").split(/\r?\n/).map((l) => l.replace(/^[^:]{1,30}:\s*/, "").replace(/\[[^\]]*\]/g, "").trim());
+  const limpia = (l) => l.replace(/^[^:«]{1,30}:\s*/, "").replace(/\[[^\]]*\]/g, "").replace(/[\[\]]/g, "").replace(/^[«"\s]+|[»"\s]+$/g, "").trim();
+  const lineas = String(ep.guion ?? "").split(/\r?\n/).map(limpia);
   const es = lineas.find((l) => /hoy aprendemos/i.test(l));
   const fr = lineas.find((l) => /aujourd.hui,? on apprend/i.test(l));
+  if (es && fr && es === fr) return es;                 // la misma línea trae las dos: no repetir
   if (es || fr) return [es, fr].filter(Boolean).join(" / ");
   return ep.gancho || ep.titulo;
 }
@@ -626,13 +628,16 @@ $("#ep-montar").addEventListener("click", async () => {
   const cancion = canciones.find((c) => c.id === ($("#ep-cancion").value || ep.cancion_id));
   const musica = cancion?.archivo_path ? await urlFirmada(cancion.archivo_path) : null;
   let imgs = imagenesEp.map((x) => x.url);
+  const porPersonaje = !imgs.length;
+  const norm_ = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const retratos = Object.fromEntries(personajes.filter((p) => p.activo && p.imagen_ref_url).map((p) => [norm_(p.nombre), p.imagen_ref_url]));
   if (!imgs.length) imgs = personajes.filter((p) => p.activo && p.imagen_ref_url && p.nombre !== "Narrador").map((p) => p.imagen_ref_url);
 
   const b = $("#ep-montar"); b.disabled = true;
   const caja = $("#ep-mont-estado"); caja.hidden = false; $("#ep-video").hidden = true;
   try {
     const res = await montarVideo({
-      imagenes: imgs, lineas, musica,
+      imagenes: imgs, lineas, musica, retratos, porPersonaje,
       titulo: ep.titulo, leccion: sacarLeccion(ep), reto: ep.reto, serie: ajustes?.serie,
       archivo: (ep.formato ?? $("#ep-formato").value) === "archivo",
       alProgreso: (f, txt) => { caja.querySelector("span").style.width = Math.round(f * 100) + "%"; caja.querySelector("small").textContent = `${txt} ${Math.round(f * 100)}%`; },
