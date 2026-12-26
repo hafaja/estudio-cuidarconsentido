@@ -200,6 +200,10 @@
                 <option value="">Sin estilo (solo mi descripción)</option>
               </select>
               <textarea id="ia-prompt" rows="3" placeholder="Ej.: retrato de una joven ruandesa de perfil mirando las colinas, peinado tradicional, casa de adobe detrás"></textarea>
+              <label style="margin-top:.4rem">Fotos de referencia (opcional, hasta 3): las personas saldrán con la misma cara y ropa
+                <select id="ia-refs" multiple size="5" style="height:auto"></select>
+              </label>
+              <small class="ayuda">Mantén pulsado Ctrl (o toca varias en el móvil) para elegir más de una. Con referencias se usa la calidad profesional (0,15 $).</small>
               <div class="fila" style="gap:.5rem;align-items:center">
                 <select id="ia-formato"><option value="9:16">Vertical 9:16</option><option value="1:1">Cuadrada</option><option value="16:9">Horizontal</option></select>
                 <button type="button" class="btn" id="ia-crear">Crear imagen</button>
@@ -354,11 +358,16 @@
           <label class="btn" style="margin:0;flex-direction:row;color:inherit">🖼 Añadir imágenes de escenas
             <input type="file" id="ep-subir-img" accept="image/png,image/jpeg,image/webp" multiple hidden>
           </label>
+          <select id="ep-calidad" title="Calidad de la IA" style="width:auto;margin:0">
+            <option value="pro">🎬 Calidad profesional</option>
+            <option value="estandar">💡 Calidad económica</option>
+          </select>
           <button type="button" class="btn" id="ep-escenas-ia">✨ Crear escenas con IA</button>
+          <button type="button" class="btn" id="ep-mover">🎥 Dar movimiento a las escenas</button>
           <button type="button" class="btn" id="ep-animar">🗣 Animar momentos clave</button>
           <button type="button" class="btn primario" id="ep-montar">🎬 Montar vídeo</button>
         </div>
-        <p class="ayuda" style="margin:.5rem 0 0">1) <b>Crear escenas con IA</b> hace 3-5 imágenes con los prompts del guion (o súbelas tú). 2) <b>Animar momentos clave</b> hace que los personajes hablen en las frases importantes (tarda unos minutos; puedes cerrar y volver). 3) <b>Montar vídeo</b> lo junta todo. Si no hay imágenes, se usan las fotos de los personajes.</p>
+        <p class="ayuda" style="margin:.5rem 0 0">1) <b>Crear escenas con IA</b> hace 3-5 imágenes con los prompts del guion (o súbelas tú). 2) <b>Dar movimiento</b> convierte cada escena en un plano de cine de 5 s (la gente se mueve, respira, sonríe). 3) <b>Animar momentos clave</b> hace que los personajes hablen en las frases importantes (tarda unos minutos; puedes cerrar y volver). 4) <b>Montar vídeo</b> lo junta todo. Si no hay imágenes, se usan las fotos de los personajes.</p>
         <p id="ep-clips-estado" class="ayuda" style="margin:.4rem 0 0" hidden></p>
         <div id="ep-imgs" class="miniaturas"></div>
         <div id="ep-mont-estado" class="mont-estado" hidden><div class="barra-prog"><span></span></div><small></small></div>
