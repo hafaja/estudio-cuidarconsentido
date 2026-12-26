@@ -102,6 +102,15 @@ export function iniciarProduccion(c) {
       a.href = "https://apps.apple.com/app/capcut-video-editor/id1500855883";
     }
   })();
+  // fotos de referencia: personajes y escenas del Banco que tienen imagen
+  function pintarRefs() {
+    const sel = $("#ia-refs"); if (!sel) return;
+    const pers = (c.personajes?.() ?? []).filter((p) => p.imagen_ref_url).map((p) => ({ n: "👤 " + p.nombre, u: p.imagen_ref_url }));
+    const esc_ = (c.escenarios?.() ?? []).filter((e) => e.imagen_url).map((e) => ({ n: "🖼 " + e.nombre, u: e.imagen_url }));
+    sel.innerHTML = [...pers, ...esc_].map((x) => `<option value="${esc(x.u)}">${esc(x.n)}</option>`).join("");
+  }
+  pintarRefs();
+  $("#ia-refs")?.addEventListener("focus", pintarRefs, { once: true });
   $("#ia-crear").addEventListener("click", async () => {
     if (!proyecto) return toast("Elige un proyecto primero", true);
     const desc = $("#ia-prompt").value.trim();
@@ -109,7 +118,9 @@ export function iniciarProduccion(c) {
     const btn = $("#ia-crear"), est = $("#ia-estado");
     btn.disabled = true; est.hidden = false; est.textContent = "Creando imagen… (unos 20 s)";
     try {
-      const r = await c.invocar("fal", { accion: "imagen", proyecto_id: proyecto.id, prompt: desc + " " + $("#ia-estilo").value, formato: $("#ia-formato").value });
+      const referencias = [...($("#ia-refs")?.selectedOptions ?? [])].map((o) => o.value).slice(0, 3);
+      if (referencias.length) est.textContent = "Creando imagen con tus referencias… (hasta 1 min)";
+      const r = await c.invocar("fal", { accion: "imagen", proyecto_id: proyecto.id, prompt: desc + " " + $("#ia-estilo").value, formato: $("#ia-formato").value, referencias });
       if (r?.error) throw new Error(r.error);
       material.push(r.material); await pintarMaterial();
       toast("Imagen creada y guardada en el material ✨");

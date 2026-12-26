@@ -58,10 +58,11 @@ function rectRedondo(ctx, x, y, w, h, r) {
 
 // Dibuja la imagen cubriendo todo el lienzo, con zoom/desplazamiento (efecto documental)
 function dibujarCubriendo(ctx, im, progreso, par) {
-  const escalaBase = Math.max(W / im.width, H / im.height);
-  const zoom = par ? 1 + 0.12 * progreso : 1.12 - 0.12 * progreso;
+  const iw = im.videoWidth || im.width, ih = im.videoHeight || im.height;
+  const escalaBase = Math.max(W / iw, H / ih);
+  const zoom = im.videoWidth ? 1.03 : (par ? 1 + 0.12 * progreso : 1.12 - 0.12 * progreso);   // el vídeo ya trae su propio movimiento
   const s = escalaBase * zoom;
-  const w = im.width * s, h = im.height * s;
+  const w = iw * s, h = ih * s;
   const despX = (par ? -1 : 1) * 40 * (progreso - 0.5);
   ctx.drawImage(im, (W - w) / 2 + despX, (H - h) / 2, w, h);
 }
@@ -113,6 +114,7 @@ function elegirMime() {
 /**
  * @param {object} o
  *  o.imagenes: [url]              imágenes de las escenas, en orden
+ *  o.movimientos: [url|null]      (opcional) plano de vídeo con movimiento de cada escena, mismo orden
  *  o.lineas:   [{personaje, texto, url, clip?}]  audios de voz en orden (clip = vídeo del personaje hablando)
  *  o.musica:   url | null
  *  o.titulo, o.leccion, o.reto, o.serie
@@ -137,7 +139,29 @@ export async function montarVideo(o) {
 
   aviso(0, "Cargando imágenes…");
   const imagenes = [];
-  for (const u of o.imagenes) { try { imagenes.push(await cargarImagen(u)); } catch { /* se salta */ } }
+  const planos = [];   // vídeo con movimiento de cada escena (o null)
+  for (let k = 0; k < o.imagenes.length; k++) {
+    try {
+      const im = await cargarImagen(o.imagenes[k]);
+      let v = null;
+      if (o.movimientos?.[k]) { try { v = await cargarVideo(o.movimientos[k]); v.loop = true; } catch { v = null; } }
+      imagenes.push(im); planos.push(v);
+    } catch { /* se salta */ }
+  }
+  if (planos.some(Boolean)) aviso(0, "Planos con movimiento cargados");
+  // Devuelve lo que hay que pintar para la escena k: su vídeo (si está listo) o la imagen
+  let planoActivo = -1;
+  function fuenteEscena(k) {
+    const v = planos[k];
+    if (!v) return imagenes[k];
+    if (planoActivo !== k) {
+      planos.forEach((x, j) => { if (x && j !== k && !x.paused) x.pause(); });
+      try { v.currentTime = 0; } catch { /* */ }
+      v.play().catch(() => {});
+      planoActivo = k;
+    }
+    return v.readyState >= 2 ? v : imagenes[k];
+  }
 
   // ---- Línea de tiempo ----
   const INICIO = 0.8, PAUSA = 0.35, CIERRE = 4.5;
@@ -234,7 +258,7 @@ export async function montarVideo(o) {
       if (!tr) tr = [...tramos].reverse().find((x) => x.ini <= seg) ?? tramos[0];
       const idx = tr ? tramos.indexOf(tr) : 0;
       // mezcla: frases pares -> retrato de quien habla; impares -> una escena distinta (si las hay)
-      const img = tr && (imagenes.length && idx % 2 === 1 ? imagenes[((idx - 1) / 2) % imagenes.length] : retratoDe(tr.personaje));
+      const img = tr && (imagenes.length && idx % 2 === 1 ? fuenteEscena(((idx - 1) / 2) % imagenes.length) : retratoDe(tr.personaje));
       if (img) {
         ctx.save();
         if (o.archivo) ctx.filter = "grayscale(1) contrast(1.15)";
@@ -260,7 +284,7 @@ export async function montarVideo(o) {
       dibujarCubriendo(ctx, imagenes[i - 1], 1, (i - 1) % 2 === 0);
       ctx.globalAlpha = dentro / FUNDIDO;
     }
-    dibujarCubriendo(ctx, imagenes[i], p, i % 2 === 0);
+    dibujarCubriendo(ctx, fuenteEscena(i), p, i % 2 === 0);
     ctx.restore();
     if (o.archivo) {
       pintarGrano();
@@ -395,6 +419,7 @@ export async function montarVideo(o) {
   grabadora.stop();
   if (ligera) ligera.stop();
   clips.forEach((v) => v && v.pause());
+  planos.forEach((v) => v && v.pause());
   await Promise.all([terminado, terminadoL]);
   await actx.close();
   const tipo = mime.split(";")[0];

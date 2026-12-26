@@ -193,7 +193,7 @@ async function cargarTodo() {
   $("#nombre-serie").textContent = ajustes.serie;
   await cargarEpisodios();
   pintarAjustes(); pintarCanciones(); pintarEscenarios(); pintarBaul(); pintarInspira();
-  if (!sala) sala = iniciarProduccion({ sb, $, esc, toast, urlFirmada, invocar, usuario: () => usuario, canciones: () => canciones });
+  if (!sala) sala = iniciarProduccion({ sb, $, esc, toast, urlFirmada, invocar, usuario: () => usuario, canciones: () => canciones, escenarios: () => escenarios, personajes: () => personajes });
   sala.cargar().catch((e) => console.warn("Producción", e));
   // Enlace compartido al abrir el Estudio: …/?url=https://…&nota=…
   const q = new URLSearchParams(location.search);
@@ -572,13 +572,17 @@ $("#ep-imgs").addEventListener("click", async (e) => {
 });
 
 // ---------- escenas e interpretación con IA (fal.ai) ----------
+const calidadIA = () => $("#ep-calidad")?.value || "pro";
+try { const c = localStorage.getItem("estudio_calidad"); if (c && $("#ep-calidad")) $("#ep-calidad").value = c; } catch { /* */ }
+$("#ep-calidad")?.addEventListener("change", () => { try { localStorage.setItem("estudio_calidad", calidadIA()); } catch { /* */ } });
+const PRECIOS = { pro: { escena: "0,15 $", hablar: "unos 30 s, aprox. 3,5 $" }, estandar: { escena: "0,04 $", hablar: "unos 18 s, aprox. 1 $" } };
 $("#ep-escenas-ia").addEventListener("click", async () => {
   if (!episodioAbierto) return;
   if (!($("#ep-prompts_imagen")?.value || episodioAbierto.prompts_imagen)) return toast("Este episodio no tiene prompts de imagen", true);
-  if (!confirm("Se crearán 3-5 imágenes de escenas con fal.ai (unos 0,04 $ cada una). ¿Seguimos?")) return;
+  if (!confirm(`Se crearán 3-5 imágenes de escenas con fal.ai (${PRECIOS[calidadIA()].escena} cada una). ¿Seguimos?`)) return;
   const b = $("#ep-escenas-ia"); b.disabled = true; b.textContent = "Creando escenas… (hasta 1 min)";
   try {
-    const r = await invocar("fal", { accion: "escenas", episodio_id: episodioAbierto.id });
+    const r = await invocar("fal", { accion: "escenas", episodio_id: episodioAbierto.id, calidad: calidadIA() });
     toast(`${r.creadas} escenas creadas` + (r.fallos?.length ? ` (${r.fallos.length} fallaron)` : ""));
     pintarImagenes(episodioAbierto.id);
   } catch (err) { toast("Escenas: " + err.message, true); }
@@ -590,30 +594,50 @@ async function revisarClips(epId) {
   clearTimeout(vigilaClips);
   const caja = $("#ep-clips-estado");
   const { data } = await sb.from("estudio_audios").select("clip_estado").eq("episodio_id", epId).not("clip_estado", "is", null);
-  if (!data?.length) { caja.hidden = true; return; }
+  const { data: filaMov } = await sb.from("estudio_episodios").select("movimientos").eq("id", epId).maybeSingle();
+  const movs = Object.values(filaMov?.movimientos ?? {});
+  if (!data?.length && !movs.length) { caja.hidden = true; return; }
   let r = { listos: 0, pendientes: 0, errores: 0 };
-  if (data.some((x) => x.clip_estado === "pendiente")) {
+  if ((data ?? []).some((x) => x.clip_estado === "pendiente") || movs.some((m) => m.estado === "pendiente")) {
     try { r = await invocar("fal", { accion: "estado", episodio_id: epId }); } catch (err) { caja.textContent = "🗣 " + err.message; caja.hidden = false; return; }
   } else {
-    r.listos = data.filter((x) => x.clip_estado === "listo").length;
-    r.errores = data.filter((x) => x.clip_estado === "error").length;
+    r.listos = (data ?? []).filter((x) => x.clip_estado === "listo").length;
+    r.errores = (data ?? []).filter((x) => x.clip_estado === "error").length;
+    r.escenas = { listos: movs.filter((m) => m.estado === "listo").length, errores: movs.filter((m) => m.estado === "error").length };
   }
   caja.hidden = false;
-  caja.textContent = r.pendientes
-    ? `🗣 Animando: ${r.listos} listos, ${r.pendientes} en proceso… (se actualiza solo; puedes cerrar y volver)`
-    : `🗣 Momentos animados: ${r.listos} listos` + (r.errores ? `, ${r.errores} con error` : "") + ". Se usarán al montar el vídeo.";
+  const esc_ = r.escenas && (r.escenas.listos || r.escenas.pendientes || r.escenas.errores)
+    ? ` · 🎥 Escenas con movimiento: ${r.escenas.listos} listas` + (r.escenas.pendientes ? `, ${r.escenas.pendientes} en proceso` : "") + (r.escenas.errores ? `, ${r.escenas.errores} con error (vuelve a pulsar para reintentar)` : "")
+    : "";
+  caja.textContent = (r.pendientes
+    ? `⏳ Trabajando: ${r.pendientes} en proceso… (se actualiza solo; puedes cerrar y volver)`
+    : `🗣 Momentos animados: ${r.listos} listos` + (r.errores ? `, ${r.errores} con error` : "") + ". Se usarán al montar el vídeo.") + esc_;
   if (r.pendientes && episodioAbierto?.id === epId && $("#dlg-episodio").open) vigilaClips = setTimeout(() => revisarClips(epId), 20000);
 }
 $("#ep-animar").addEventListener("click", async () => {
   if (!episodioAbierto) return;
-  if (!confirm("Los personajes hablarán en los momentos clave (unos 15 s en total, aprox. 1 € por episodio con fal.ai). Tarda unos minutos. ¿Seguimos?")) return;
+  if (!confirm(`Los personajes hablarán en los momentos clave (${PRECIOS[calidadIA()].hablar} por episodio con fal.ai). Tarda unos minutos. ¿Seguimos?`)) return;
   const b = $("#ep-animar"); b.disabled = true; b.textContent = "Enviando…";
   try {
-    const r = await invocar("fal", { accion: "animar", episodio_id: episodioAbierto.id });
+    const r = await invocar("fal", { accion: "animar", episodio_id: episodioAbierto.id, calidad: calidadIA() });
     toast(`${r.enviados} frases enviadas a animar (~${r.segundos_aprox} s)`);
     revisarClips(episodioAbierto.id);
   } catch (err) { toast("Animar: " + err.message, true); }
   finally { b.disabled = false; b.textContent = "🗣 Animar momentos clave"; }
+});
+
+$("#ep-mover").addEventListener("click", async () => {
+  if (!episodioAbierto) return;
+  if (!imagenesEp.length) return toast("Primero crea o sube las imágenes de las escenas", true);
+  const n = Math.min(imagenesEp.length, 6);
+  if (!confirm(`Cada escena se convertirá en un plano de cine de 5 s (${n} escenas × 0,35 $ ≈ ${(n * 0.35).toFixed(2).replace(".", ",")} $). Tarda unos minutos; puedes cerrar y volver. ¿Seguimos?`)) return;
+  const b = $("#ep-mover"); b.disabled = true; b.textContent = "Enviando…";
+  try {
+    const r = await invocar("fal", { accion: "mover_escenas", episodio_id: episodioAbierto.id });
+    toast(r.enviados ? `${r.enviados} escenas enviadas a dar movimiento` : "Esas escenas ya tienen movimiento (o están en proceso)");
+    revisarClips(episodioAbierto.id, true);
+  } catch (err) { toast("Movimiento: " + err.message, true); }
+  finally { b.disabled = false; b.textContent = "🎥 Dar movimiento a las escenas"; }
 });
 
 function sacarLeccion(ep) {
@@ -638,6 +662,13 @@ $("#ep-montar").addEventListener("click", async () => {
   const cancion = canciones.find((c) => c.id === ($("#ep-cancion").value || ep.cancion_id));
   const musica = cancion?.archivo_path ? await urlFirmada(cancion.archivo_path) : null;
   let imgs = imagenesEp.map((x) => x.url);
+  // planos con movimiento (mismo orden que las imágenes)
+  const { data: filaMov } = await sb.from("estudio_episodios").select("movimientos").eq("id", ep.id).maybeSingle();
+  const movMap = filaMov?.movimientos ?? {};
+  const movimientos = await Promise.all(imagenesEp.map(async (x) => {
+    const m = movMap[x.ruta.split("/").pop()];
+    return m?.estado === "listo" && m.clip_path ? await urlFirmada(m.clip_path) : null;
+  }));
   const porPersonaje = true;   // siempre: retrato de quien habla, alternando con las escenas del episodio
   const norm_ = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const retratos = Object.fromEntries(personajes.filter((p) => p.activo && p.imagen_ref_url).map((p) => [norm_(p.nombre), p.imagen_ref_url]));
@@ -647,7 +678,7 @@ $("#ep-montar").addEventListener("click", async () => {
   const caja = $("#ep-mont-estado"); caja.hidden = false; $("#ep-video").hidden = true;
   try {
     const res = await montarVideo({
-      imagenes: imgs, lineas, musica, retratos, porPersonaje,
+      imagenes: imgs, movimientos, lineas, musica, retratos, porPersonaje,
       titulo: ep.titulo, leccion: sacarLeccion(ep), reto: ep.reto,
       serie: seriesLista.find((s) => s.id === ep.serie_id)?.nombre ?? ajustes?.serie,
       retoTitulo: ep.serie_id ? "💬 TE PREGUNTAMOS" : "✨ RETO",
