@@ -103,14 +103,19 @@ export function iniciarProduccion(c) {
     }
   })();
   // fotos de referencia: personajes y escenas del Banco que tienen imagen
-  function pintarRefs() {
+  async function pintarRefs() {
     const sel = $("#ia-refs"); if (!sel) return;
-    const pers = (c.personajes?.() ?? []).filter((p) => p.imagen_ref_url).map((p) => ({ n: "👤 " + p.nombre, u: p.imagen_ref_url }));
-    const esc_ = (c.escenarios?.() ?? []).filter((e) => e.imagen_url).map((e) => ({ n: "🖼 " + e.nombre, u: e.imagen_url }));
-    sel.innerHTML = [...pers, ...esc_].map((x) => `<option value="${esc(x.u)}">${esc(x.n)}</option>`).join("");
+    const elegidas = new Set([...sel.selectedOptions].map((o) => o.dataset.k));
+    // primero las fotos del propio proyecto (privadas, siempre disponibles)
+    const propias = await Promise.all((material ?? []).filter((m) => m.tipo === "imagen" && m.archivo_path)
+      .map(async (m) => ({ k: "m:" + m.id, n: "📷 " + (m.titulo ?? "foto"), u: await url(m.archivo_path) })));
+    const pers = (c.personajes?.() ?? []).filter((p) => p.imagen_ref_url).map((p) => ({ k: "p:" + p.nombre, n: "👤 " + p.nombre, u: p.imagen_ref_url }));
+    const esc_ = (c.escenarios?.() ?? []).filter((e) => e.imagen_url).map((e) => ({ k: "e:" + e.id, n: "🖼 " + e.nombre + " (Banco)", u: e.imagen_url }));
+    sel.innerHTML = [...propias, ...pers, ...esc_].filter((x) => x.u)
+      .map((x) => `<option data-k="${esc(x.k)}" value="${esc(x.u)}" ${elegidas.has(x.k) ? "selected" : ""}>${esc(x.n)}</option>`).join("");
   }
-  pintarRefs();
-  $("#ia-refs")?.addEventListener("focus", pintarRefs, { once: true });
+  $("#ia-refs")?.addEventListener("focus", pintarRefs);
+  setTimeout(pintarRefs, 1500);
   $("#ia-crear").addEventListener("click", async () => {
     if (!proyecto) return toast("Elige un proyecto primero", true);
     const desc = $("#ia-prompt").value.trim();
