@@ -141,6 +141,7 @@ export function iniciarProduccion(c) {
       return `<div class="mat" title="${esc(m.titulo ?? "")}">${vista}
         <small>${m.tipo === "video" ? "🎥" : m.tipo === "imagen" ? "📷" : "🎵"} ${esc((m.titulo ?? "").slice(0, 22))}${m.duracion_s ? " · " + Math.round(m.duracion_s) + " s" : ""}</small>
         <a href="${u}" download target="_blank" rel="noopener" style="font-size:.75rem">⬇ Descargar</a>
+        ${m.tipo === "imagen" ? `<span style="display:flex;gap:.3rem;flex-wrap:wrap"><button type="button" class="btn texto" style="font-size:.72rem;padding:.15rem .35rem" data-ia="mover_imagen" data-mat="${m.id}">🎥 Movimiento</button></span>` : ""}
         ${m.tipo === "video" ? `<span style="display:flex;gap:.3rem;flex-wrap:wrap"><button type="button" class="btn texto" style="font-size:.72rem;padding:.15rem .35rem" data-ia="mejorar_video" data-mat="${m.id}">✨ Nitidez</button><button type="button" class="btn texto" style="font-size:.72rem;padding:.15rem .35rem" data-ia="quitar_fondo" data-mat="${m.id}">✂️ Quitar fondo</button></span>` : ""}
         <button type="button" class="quitar" data-borrar-mat="${m.id}" aria-label="Borrar">✕</button></div>`;
     }));
@@ -162,12 +163,19 @@ export function iniciarProduccion(c) {
     if (ia) {
       const m = material.find((x) => x.id === ia.dataset.mat); if (!m) return;
       const nit = ia.dataset.ia === "mejorar_video";
-      const aviso = nit ? "Mejorar la nitidez de este vídeo con Real-ESRGAN (fal.ai). Cuesta unos céntimos y tarda unos minutos. ¿Seguimos?"
-        : "Recortar a la persona de este vídeo sobre fondo verde (para poner otro fondo en CapCut o aquí). Cuesta unos céntimos y tarda unos minutos. ¿Seguimos?";
-      if (!confirm(aviso)) return;
+      let indicacion = "";
+      if (ia.dataset.ia === "mover_imagen") {
+        const r0 = prompt("La foto se convertirá en un vídeo de 5 s en movimiento (unos 0,35 $, tarda unos minutos).\n\nOpcional: describe qué debe moverse (ej.: «el coro canta y se balancea, el director mueve las manos»). Deja vacío para un movimiento natural.", "");
+        if (r0 === null) return;
+        indicacion = r0;
+      } else {
+        const aviso = nit ? "Mejorar la nitidez de este vídeo con Real-ESRGAN (fal.ai). Cuesta unos céntimos y tarda unos minutos. ¿Seguimos?"
+          : "Recortar a la persona de este vídeo sobre fondo verde (para poner otro fondo en CapCut o aquí). Cuesta unos céntimos y tarda unos minutos. ¿Seguimos?";
+        if (!confirm(aviso)) return;
+      }
       ia.disabled = true;
       try {
-        const r = await c.invocar("fal", { accion: ia.dataset.ia, material_id: m.id });
+        const r = await c.invocar("fal", { accion: ia.dataset.ia, material_id: m.id, indicacion });
         if (r?.error) throw new Error(r.error);
         procesos.push(r.material); await pintarMaterial(); vigilar();
         toast("Enviado. Te aviso cuando esté listo (puedes seguir trabajando).");
