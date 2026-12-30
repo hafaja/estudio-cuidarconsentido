@@ -55,7 +55,22 @@ Deno.serve(async (req) => {
     if (!proy) return json({ error: "Proyecto no encontrado" }, 404);
     const formato = String(body.formato ?? "9:16");
     // Con fotos de referencia: Nano Banana Pro (mismas caras y ropa). Solo URLs https.
-    const refs = (Array.isArray(body.referencias) ? body.referencias : []).map(String).filter((u) => /^https:\/\//.test(u)).slice(0, 3);
+    const pedidas = (Array.isArray(body.referencias) ? body.referencias : []).map(String).filter((u) => /^https:\/\//.test(u)).slice(0, 3);
+    // Se descargan aquí y se envían dentro de la petición: así funciona aunque la foto sea privada,
+    // y si alguna no existe (p. ej. aún no subida a GitHub) se avisa con claridad.
+    const refs: string[] = []; const fallidas: string[] = [];
+    for (const u of pedidas) {
+      try {
+        const rr = await fetch(u);
+        if (!rr.ok) throw new Error(String(rr.status));
+        const tipo = rr.headers.get("content-type") ?? "image/jpeg";
+        if (!tipo.startsWith("image/")) throw new Error("no es imagen");
+        const b = new Uint8Array(await rr.arrayBuffer());
+        let bin = ""; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+        refs.push(`data:${tipo};base64,${btoa(bin)}`);
+      } catch { fallidas.push(decodeURIComponent(u.split("?")[0].split("/").pop() ?? u)); }
+    }
+    if (pedidas.length && !refs.length) return json({ error: `No se pudieron leer las fotos de referencia (${fallidas.join(", ")}). Si son del Banco, primero súbelas a la carpeta imagenes/ de GitHub; o elige fotos del material del proyecto.` }, 400);
     const r = refs.length
       ? await fetch("https://fal.run/fal-ai/nano-banana-pro/edit", {
           method: "POST", headers: { Authorization: `Key ${falKey}`, "Content-Type": "application/json" },
@@ -79,7 +94,7 @@ Deno.serve(async (req) => {
       .insert({ proyecto_id: proy.id, tipo: "imagen", titulo: ("IA · " + prompt).slice(0, 100), archivo_path: ruta, notas: "Imagen creada con IA: " + prompt })
       .select().single();
     if (eI) return json({ error: eI.message }, 500);
-    return json({ ok: true, material: m });
+    return json({ ok: true, material: m, avisos: fallidas });
   }
 
   // ---------------- MEJORAR NITIDEZ / QUITAR FONDO de un vídeo del material ----------------
