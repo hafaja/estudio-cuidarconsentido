@@ -103,6 +103,31 @@ Deno.serve(async (req) => {
     if (eI) return json({ error: eI.message }, 500);
     return json({ ok: true, material: nuevo });
   }
+  // ---------------- DAR MOVIMIENTO A UNA FOTO del material (vídeo de 5 s) ----------------
+  if (body.accion === "mover_imagen") {
+    const { data: m } = await db.from("estudio_material").select("*").eq("id", String(body.material_id ?? "")).maybeSingle();
+    if (!m || m.tipo !== "imagen" || !m.archivo_path) return json({ error: "Elige una foto del material" }, 400);
+    const { data: firm } = await db.storage.from("estudio").createSignedUrl(m.archivo_path, 6 * 3600);
+    if (!firm?.signedUrl) return json({ error: "No se pudo leer la foto" }, 500);
+    const extra = String(body.indicacion ?? "").trim().slice(0, 400);
+    const modelo = MODELO_MOVIMIENTO;
+    const entrada = {
+      image_url: firm.signedUrl, duration: "5",
+      prompt: (extra ? extra + ". " : "") + "Natural, lively cinematic motion: people move, sing, smile, clap and sway naturally, feet firmly on the ground; hair and clothes move; smooth slow camera movement. Keep every person's face, body and clothes exactly as in the image. Elegant and tasteful.",
+      negative_prompt: "new people, face change, distortion, extra limbs, floating, text, watermark, blur, fast motion",
+    };
+    const r = await fetch(`https://queue.fal.run/${modelo}`, { method: "POST", headers: { Authorization: `Key ${falKey}`, "Content-Type": "application/json" }, body: JSON.stringify(entrada) });
+    if (!r.ok) { const t = await r.text(); console.error("fal", modelo, r.status, t); return json({ error: (r.status === 401 || r.status === 403) ? "La clave FAL_KEY no es válida o no tiene saldo" : `fal.ai (${r.status}): ${t.slice(0, 200)}` }, 502); }
+    const d = await r.json();
+    const { data: nuevo, error: eI } = await db.from("estudio_material").insert({
+      proyecto_id: m.proyecto_id, tipo: "video", titulo: ("🎥 En movimiento · " + (m.titulo ?? "")).slice(0, 100),
+      archivo_path: null, duracion_s: 5, estado: "pendiente", origen_id: m.id,
+      notas: "Foto convertida en vídeo de 5 s (Kling 2.5)" + (extra ? ": " + extra : ""),
+      peticion: { modelo, status_url: d.status_url, response_url: d.response_url, enviado: new Date().toISOString() },
+    }).select().single();
+    if (eI) return json({ error: eI.message }, 500);
+    return json({ ok: true, material: nuevo });
+  }
   if (body.accion === "revisar_material") {
     const { data: pend } = await db.from("estudio_material").select("*").eq("proyecto_id", String(body.proyecto_id ?? "")).eq("estado", "pendiente");
     const hechos: unknown[] = [];
@@ -117,7 +142,7 @@ Deno.serve(async (req) => {
           const url = dd.video?.url; if (!url) throw new Error("fal.ai no devolvió vídeo: " + JSON.stringify(dd).slice(0, 150));
           const v = await fetch(url); const bytes = new Uint8Array(await v.arrayBuffer());
           if (bytes.length > 50 * 1024 * 1024) throw new Error("El resultado pasa de 50 MB");
-          const ruta = `${owner}/proyectos/${m.proyecto_id}/${Date.now()}-${p.modelo?.includes("upscaler") ? "nitido" : "sinfondo"}.mp4`;
+          const ruta = `${owner}/proyectos/${m.proyecto_id}/${Date.now()}-${p.modelo?.includes("upscaler") ? "nitido" : p.modelo?.includes("image-to-video") ? "movimiento" : "sinfondo"}.mp4`;
           const { error: eS } = await db.storage.from("estudio").upload(ruta, bytes, { contentType: "video/mp4" });
           if (eS) throw new Error("Storage: " + eS.message);
           const { data: up } = await db.from("estudio_material").update({ archivo_path: ruta, estado: null }).eq("id", m.id).select().single();
